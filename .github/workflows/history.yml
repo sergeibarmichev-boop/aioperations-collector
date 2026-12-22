@@ -31,3 +31,9 @@ jobs:
           DAY: ${{ inputs.date }}
         run: |
           if [ -n "$DAY" ]; then python -m collector.history --date "$DAY" --print; else python -m collector.history --print; fi
+      - name: Forward deployed engineer pages (own tables, own feed)
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: python -m collector.nearby_feed --recount

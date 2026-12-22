@@ -58,3 +58,11 @@ def test_foreign_region_codes_are_not_us_states():
         assert d["us_eligible"] is False and d["state"] is None, args
     for loc in ["Salt Lake City, UT", "London, KY", "Paris, TX", "Remote - US"]:
         assert rules.parse_location(loc)["us_eligible"] is True, loc
+
+
+def test_washington_dc_is_not_washington_state():
+    from collector.rules import parse_location
+    for loc in ("Washington, D.C.", "Washington DC", "Remote - Washington D.C.; Washington, D.C.", "Washington, DC"):
+        assert parse_location(loc)["state"] == "DC", loc
+    for loc in ("Seattle, Washington", "Bellevue, WA", "Vancouver, Washington, United States"):
+        assert parse_location(loc)["state"] == "WA", loc

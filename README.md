@@ -16,3 +16,11 @@ This repository holds code only. The dataset lives in a private database, and no
 ## Settings
 Secrets: `SUPABASE_DB_PASSWORD`, `ANTHROPIC_API_KEY` (optional: `ARCHIVE_TOKEN`, `WP_APP_PASSWORD`, `BREVO_API_KEY`, `EMAIL_TEST_TO`, `EMAIL_POSTAL_ADDRESS`).
 Variables: `SUPABASE_REF`, `SUPABASE_POOLER_HOST` (optional: `ARCHIVE_REPO`, `WP_USER`).
+
+## Forward deployed engineer pages (nearby titles)
+
+`collector/nearby.py` records five groups of nearby job titles in their own tables (`nearby_*`, sql/017). They never enter an AI
+operations number. `collector/nearby_feed.py` runs after each night and writes one public row to `nearby_feed` (sql/018), which
+aioperations.io/forward-deployed-engineer/ reads. Trend lines start on the first day that covers 90% of the boards read so far,
+because before that the counts rise as more boards are read, not as more jobs are posted. After a change to the counting, run the
+`history` workflow: it counts every recorded day again.

@@ -63,6 +63,14 @@ jobs:
           SUPABASE_REF: ${{ vars.SUPABASE_REF }}
           SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
         run: python -m collector.history
+      - name: Rebuild the forward deployed engineer feed
+        if: success() && inputs.limit_companies == ''
+        continue-on-error: true   # nearby titles never mark the night's collection as failed
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: python -m collector.nearby_feed
       - name: Profile new employers (vendor vs adopter, industry)
         if: success() && inputs.limit_companies == ''
         continue-on-error: true   # a profiling problem never marks the night's collection as failed
