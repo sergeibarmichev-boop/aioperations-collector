@@ -19,6 +19,14 @@ def test_changed_missing_and_extra_are_named():
     assert backup.differences(_print(), extra) == ["table x"]
 
 
+def test_id_counters_may_run_ahead_but_not_fall_behind():
+    def f(**seq):
+        return {"tables": {}, "objects": {"sequences": seq}}
+    assert backup.differences(f(a=5, b=None), f(a=9, b=None)) == []
+    assert backup.differences(f(a=5), f(a=4)) == ["sequences"]
+    assert backup.differences(f(a=5), f()) == ["sequences"]
+
+
 def test_restore_list_skips_only_what_every_database_has():
     skip = ["5; 2615 2200 SCHEMA - public pg_database_owner", "2300; 826 16484 DEFAULT ACL public DEFAULT PRIVILEGES FOR TABLES postgres"]
     keep = ["220; 1259 17000 TABLE public jobs postgres", "4001; 0 0 ACL public TABLE site_feed postgres", "4000; 0 0 ACL - SCHEMA public pg_database_owner"]
