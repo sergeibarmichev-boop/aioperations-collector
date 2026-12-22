@@ -52,7 +52,22 @@ def log(cur, kind: str, detail: dict):
     print(f"{kind}: {detail}")
 
 
+# GitHub turns off scheduled workflows in a public repo after 60 days without repository activity.
+# Re-enabling them through the API each day counts as activity and keeps the nightly schedule alive.
+SCHEDULED = ("nightly.yml", "watchdog.yml", "archival.yml", "commoncrawl.yml", "report.yml", "weekly-email.yml")
+
+
+def keep_schedules_alive():
+    for wf in SCHEDULED:
+        try:
+            gh("PUT", f"/actions/workflows/{wf}/enable")
+        except Exception as e:   # a missing or renamed workflow must not stop the watchdog
+            print(f"keepalive: {wf}: {e}")
+
+
 def main(mode: str) -> int:
+    if mode == "check":
+        keep_schedules_alive()
     with psycopg.connect(db.dsn(), autocommit=True) as conn:
         cur = conn.cursor()
         cur.execute(f"""select id, started_at, finished_at, companies_ok, companies_failed from collector_runs
