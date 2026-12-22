@@ -149,6 +149,17 @@ def test_no_address_means_test_copy_only(conn, monkeypatch):
     assert len(b.sent()) == 1
 
 
+def test_draft_with_no_subscribers_gets_its_recipients_at_send(conn):
+    b = FakeBrevo()
+    sw.draft(conn, b, DAY, "first_ai_tool")
+    made = [c for c in b.calls if c[:2] == ("POST", "/emailCampaigns")]
+    assert "recipients" not in made[0][2]["json"]     # Brevo answers 400 for an empty list
+    add(conn, "a@example.com")
+    sw.send(conn, b, DAY)
+    assert b.calls[-2][:2] == ("PUT", "/emailCampaigns/99") and b.calls[-2][2]["json"]["recipients"] == {"listIds": [7]}
+    assert len(b.sent()) == 1
+
+
 def test_unsubscribe_comes_back_to_the_dataset(conn):
     add(conn, "a@example.com", "b@example.com")
     b = FakeBrevo(blacklisted=["b@example.com"])
