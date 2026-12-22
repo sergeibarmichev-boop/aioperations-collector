@@ -3,7 +3,7 @@
 Runs after the collector (last step of the nightly workflow). Two steps:
 1. daily_stats: the day's numbers (open, new and closed jobs, pay, roles, levels, tools, the whole-market
    denominator from company_snapshots) stored as they were that day, so later re-classification never
-   rewrites history. Only the given day is (re)computed.
+   rewrites history. Counted with collector/counting.py; each day stores the rules version it was counted with.
 2. site_stats: one JSON document for aioperations.io/trends/ (series from daily_stats + whole-record
    numbers: days open, pay changes, reposts, repeat hirers, share of each company's openings).
 
@@ -13,7 +13,9 @@ Env:    DATABASE_URL or SUPABASE_DB_PASSWORD
 from __future__ import annotations
 
 import argparse
+import glob
 import json
+import os
 import statistics
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -23,23 +25,14 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from . import db, scope, vocabulary
-from .export_jobs import display_name
+from . import counting, db, scope, vocabulary
+from .counting import display_name
 
-# On the board on day %(d)s: seen that night (job_snapshots), or, when its company's feed could not be read
-# that night (rate limit, outage), still open and seen in the 7 days before. Without the second part a
-# feed failure would look like jobs vanishing. company_snapshots exist from Dec 20 2026 on.
-ON_BOARD = """(
-  exists (select 1 from job_snapshots s where s.job_id = j.id and s.seen_at = %(d)s)
-  or ((j.closed_at is null or j.closed_at::date > %(d)s)
-      and exists (select 1 from company_snapshots x where x.seen_at = %(d)s)
-      and not exists (select 1 from company_snapshots x where x.company_id = j.company_id and x.seen_at = %(d)s)
-      and exists (select 1 from job_snapshots s where s.job_id = j.id
-                    and s.seen_at between %(d)s::date - 7 and %(d)s::date - 1)))"""
-# Operations track only (the headline numbers).
-OPEN_ON_DAY = f"select j.* from jobs j where {scope.OPERATIONS_SQL} and {ON_BOARD}"
-SCOPE = scope.OPERATIONS_SQL
-ENGINEERING_ON_DAY = f"select count(*) as n from jobs j where {scope.ENGINEERING_SQL} and {ON_BOARD}"
+SCOPE = scope.OPERATIONS_SQL   # operations track only (the headline numbers)
+OPEN_ON_DAY = f"""select j.*, c.name as company_name, c.ats_slug from jobs j join companies c on c.id = j.company_id
+                  where {SCOPE} and {counting.OPEN_ON_DAY_SQL}"""
+ENGINEERING_ON_DAY = f"select count(*) as n from jobs j where {scope.ENGINEERING_SQL} and {counting.OPEN_ON_DAY_SQL}"
+INDEX_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "index")
 FIRST_DAY = "2026-12-19"   # first nightly collection of the full board list
 PAY_FIELDS = ("salary_min", "salary_max", "salary_period")
 DAY_BUCKETS = ((0, 7, "0–7 days"), (8, 30, "8–30 days"), (31, 60, "31–60 days"), (61, 90, "61–90 days"),
@@ -54,34 +47,17 @@ def _plain(v):
     return v
 
 
-def annual_mid(j: dict) -> float | None:
-    """Midpoint of a posted annual range in USD, or None. Same rule as the site's salary pages."""
-    lo, hi = j.get("salary_min"), j.get("salary_max")
-    if lo is None and hi is None:
-        return None
-    if (j.get("salary_period") or "year") != "year" or (j.get("salary_currency") or "USD") != "USD":
-        return None
-    lo, hi = float(lo if lo is not None else hi), float(hi if hi is not None else lo)
-    mid = (lo + hi) / 2
-    return mid if 20000 <= mid <= 1_000_000 else None
-
-
 # ---------------------------------------------------------------- step 1: one day's numbers
 def day_rows(cur, d: date) -> list[tuple[str, str, float | None, int | None]]:
     cur.execute(OPEN_ON_DAY, {"d": d})
     jobs = cur.fetchall()
     rows: list[tuple[str, str, float | None, int | None]] = []
     n = len(jobs)
-    rows.append(("open_jobs", "", n, n))
-    rows.append(("companies_hiring", "", len({j["company_id"] for j in jobs}), n))
-    # Open roles: multi-location copies of one requisition counted once (company + normalized title).
-    rows.append(("open_roles", "", len({scope.role_key(str(j["company_id"]), j["title_normalized"], j["title"])
-                                        for j in jobs}), n))
-    remote = sum(1 for j in jobs if j["remote"] == "remote")
-    rows.append(("remote_share", "", round(100 * remote / n, 1) if n else None, n))
-    mids = [m for m in (annual_mid(j) for j in jobs) if m]
-    rows.append(("median_pay", "", round(statistics.median(mids)) if mids else None, len(mids)))
-    rows.append(("pay_posted_share", "", round(100 * len(mids) / n, 1) if n else None, n))
+    h = counting.headline(jobs) | published_headline(d)
+    rows.append(("counting_rules", "", counting.RULES_VERSION, None))   # which rules this day was counted with
+    for metric in ("open_jobs", "open_roles", "companies_hiring", "remote_share", "pay_posted_share"):
+        rows.append((metric, "", h[metric], n))
+    rows.append(("median_pay", "", h["median_pay"], h["with_salary"]))
     for key, metric in (("role_family", "role"), ("level", "level"), ("remote", "arrangement")):
         c: dict[str, int] = defaultdict(int)
         for j in jobs:
@@ -116,8 +92,47 @@ def day_rows(cur, d: date) -> list[tuple[str, str, float | None, int | None]]:
     return rows
 
 
+def published_headline(d: date) -> dict:
+    """A Hiring Index issue is frozen once published: if one was made from this day, its counts are the day's counts."""
+    for path in glob.glob(os.path.join(INDEX_DIR, "*.json")):
+        with open(path) as f:
+            issue = json.load(f)
+        if issue["data_date"] == d.isoformat():
+            return {k: issue["headline"][k] for k in ("open_jobs", "open_roles", "companies_hiring")}
+    return {}
+
+
+def collected(cur, d: date) -> bool:
+    """A finished run started that day. A cancelled run (Dec 21, 2026) read only part of the feeds: not a day."""
+    cur.execute("select exists (select 1 from collector_runs where finished_at is not null and companies_ok > 0 "
+                "and (started_at at time zone 'utc')::date = %s) as ok", (d,))
+    return cur.fetchone()["ok"]
+
+
+def rules_of(cur, d: date) -> int | None:
+    cur.execute("select value from daily_stats where date = %s and metric = 'counting_rules' and dim = ''", (d,))
+    r = cur.fetchone()
+    return int(r["value"]) if r and r["value"] is not None else None
+
+
+def uncounted_days(cur) -> list[date]:
+    """Days recorded without a rules version: counted before the rules were frozen, or overwritten by old code."""
+    cur.execute("""select distinct date from daily_stats a where not exists (
+                     select 1 from daily_stats b where b.date = a.date and b.metric = 'counting_rules'
+                       and b.value is not null) order by date""")
+    return [r["date"] for r in cur.fetchall()]
+
+
 def freeze_day(conn, d: date) -> int:
     cur = conn.cursor(row_factory=dict_row)
+    if not collected(cur, d):
+        print(f"{d}: the collector did not run, so the day stays missing")
+        return 0
+    have = rules_of(cur, d)
+    if have is not None and have > counting.RULES_VERSION:
+        # A long run started on older code must never replace numbers made with newer rules (this happened Dec 20).
+        print(f"{d}: already counted with rules v{have}, this code has v{counting.RULES_VERSION}; left as it is")
+        return 0
     rows = day_rows(cur, d)
     # rows are never deleted: a re-run of the same day zeroes that day's old values, then overwrites
     cur.execute("update daily_stats set value = null, n = null, computed_at = now() where date = %s", (d,))
@@ -146,8 +161,8 @@ def series(cur) -> dict:
         return [vals.get(d) for d in days]
 
     out = {"dates": days}
-    for k in ("open_jobs", "new_jobs", "closed_jobs", "companies_hiring", "median_pay", "remote_share",
-              "pay_posted_share", "pay_changed_jobs", "market_boards_read", "market_total_jobs", "market_us_jobs",
+    for k in ("counting_rules", "open_jobs", "open_roles", "new_jobs", "closed_jobs", "companies_hiring",
+              "median_pay", "remote_share", "pay_posted_share", "pay_changed_jobs", "market_boards_read", "market_total_jobs", "market_us_jobs",
               "market_ai_title_jobs", "market_family_title_jobs"):
         out[k] = s(k)
     # The first collection day (Dec 19 2026) recorded every job already open as "new": not a day's flow.
@@ -162,7 +177,8 @@ def series(cur) -> dict:
     for metric in ("tool", "role", "level"):
         dims = sorted({dm for (mt, dm) in by if mt == metric},
                       key=lambda dm: -(by[(metric, dm)].get(latest) or 0))
-        out[metric] = {dm: s(metric, dm) for dm in dims}
+        # On a recorded day a tool or role nobody names is 0, not unknown.
+        out[metric] = {dm: [v or 0 for v in s(metric, dm)] for dm in dims}
     return out
 
 
@@ -222,25 +238,31 @@ def reposts(cur) -> dict:
 
 
 def repeat_hirers(cur, limit=20) -> list[dict]:
-    cur.execute(f"""select c.name, c.ats_slug, count(*) as ever, count(*) filter (where j.closed_at is null) as open_now,
-                           min(coalesce(least(j.posted_at, j.first_seen), j.first_seen))::date as first_job,
-                           max(j.first_seen)::date as latest_new
-                    from jobs j join companies c on c.id = j.company_id where {SCOPE}
-                    group by c.id having count(*) >= 2 order by count(*) desc, max(j.first_seen) desc limit %s""", (limit,))
-    return [{"company": display_name(r["name"], r["ats_slug"]), "ever": r["ever"], "open_now": r["open_now"],
-             "first_job": _plain(r["first_job"]), "latest_new": _plain(r["latest_new"])} for r in cur.fetchall()]
+    cur.execute(f"""select j.employer_name, c.name as company_name, c.ats_slug, j.closed_at, j.posted_at, j.first_seen
+                    from jobs j join companies c on c.id = j.company_id where {SCOPE}""")
+    by: dict[str, list[dict]] = defaultdict(list)
+    for r in cur.fetchall():
+        by[counting.employer(r)].append(r)
+    out = [{"company": name, "ever": len(js), "open_now": sum(1 for j in js if j["closed_at"] is None),
+            "first_job": min(min(j["posted_at"] or j["first_seen"], j["first_seen"]) for j in js).date().isoformat(),
+            "latest_new": max(j["first_seen"] for j in js).date().isoformat()} for name, js in by.items() if len(js) >= 2]
+    out.sort(key=lambda r: r["latest_new"], reverse=True)
+    out.sort(key=lambda r: -r["ever"])
+    return out[:limit]
 
 
 def company_share(cur, limit=20) -> dict:
-    cur.execute("select max(seen_at) as d from company_snapshots")
+    # The last recorded day, not the last partly read one.
+    cur.execute("""select max(s.seen_at) as d from company_snapshots s join daily_stats t on t.date = s.seen_at
+                   and t.metric = 'open_jobs' and t.dim = '' and t.value is not null""")
     d = cur.fetchone()["d"]
     if not d:
         return {"date": None, "rows": []}
     cur.execute(f"""select c.name, c.ats_slug, s.total_jobs, s.us_jobs, s.ai_title_jobs,
-                           (select count(*) from jobs j join job_snapshots js on js.job_id = j.id and js.seen_at = s.seen_at
-                             where j.company_id = c.id and {SCOPE}) as aiops
+                           (select count(*) from jobs j where j.company_id = c.id and {SCOPE}
+                             and {counting.OPEN_ON_DAY_SQL}) as aiops
                     from company_snapshots s join companies c on c.id = s.company_id
-                    where s.seen_at = %s and s.complete and s.total_jobs > 0""", (d,))
+                    where s.seen_at = %(d)s and s.complete and s.total_jobs > 0""", {"d": d})
     rows = [r for r in cur.fetchall() if r["aiops"]]
     tot = sum(r["total_jobs"] for r in rows)
     out = [{"company": display_name(r["name"], r["ats_slug"]), "aiops": r["aiops"], "total": r["total_jobs"],
@@ -264,6 +286,7 @@ def build_site_stats(conn) -> dict:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "first_day": s["dates"][0] if s["dates"] else None,
         "days_of_data": len(s["dates"]),
+        "counting_rules": counting.RULES_VERSION,
         "series": s,
         "durations": durations(cur),
         "pay_changes": pay_changes(cur),
@@ -281,6 +304,9 @@ def main():
     ap.add_argument("--print", action="store_true", help="print the site JSON")
     args = ap.parse_args()
     with psycopg.connect(db.dsn()) as conn:
+        for d in uncounted_days(conn.cursor(row_factory=dict_row)):
+            if d != args.date:
+                print(f"daily_stats {d}: had no rules version, re-counted ({freeze_day(conn, d)} rows)")
         n = freeze_day(conn, args.date)
         print(f"daily_stats {args.date}: {n} rows")
         if args.no_site:

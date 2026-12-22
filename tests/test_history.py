@@ -1,4 +1,4 @@
-from collector.history import annual_mid
+from collector.counting import annual_mid
 
 
 def test_annual_mid():

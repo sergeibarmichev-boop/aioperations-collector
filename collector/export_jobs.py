@@ -22,7 +22,8 @@ import psycopg
 import requests
 from psycopg.rows import dict_row
 
-from . import db, scope
+from . import counting, db, scope
+from .counting import display_name
 
 # Both tracks (operations + engineering); the site separates them with the `tr` field.
 QUERY = f"""
@@ -42,14 +43,15 @@ select count(*) filter (where {scope.OPERATIONS_SQL}) as in_scope_ever,
        count(*) filter (where {scope.OPERATIONS_SQL} and j.closed_at is not null) as closed_ever,
        count(*) filter (where {scope.ENGINEERING_SQL}) as engineering_ever,
        min(j.first_seen) filter (where {scope.OPERATIONS_SQL})::date as since,
-       (select count(*) from collector_runs where finished_at is not null) as runs
+       (select count(*) from collector_runs where finished_at is not null) as runs,
+       (select max((started_at at time zone 'utc')::date) from collector_runs
+         where finished_at is not null and companies_ok > 0) as collected_on
 from jobs j
 """
 
 # Full posting text goes to the site (Google's JobPosting rules want the complete description on the page).
 MAX_DESC_CHARS = 40000
 
-UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-")
 ROLE_HEAD = re.compile(r"(about the role|the role|role overview|what you['’]ll do|what you will do|responsibilities|"
                        r"the opportunity|your role|in this role|position summary|job summary|overview of the role)", re.I)
 
@@ -60,18 +62,6 @@ def _plain(v):
     if isinstance(v, (datetime, date)):
         return v.isoformat()
     return v
-
-
-def display_name(name: str | None, slug: str | None) -> str:
-    """Company name for the site. Falls back to a tidied ATS slug when no real name is known yet."""
-    name = (name or "").strip()
-    if name and name != slug:
-        return re.sub(r"\s*\((ashby|lever|greenhouse)\)$", "", name, flags=re.I)
-    if not slug or UUID.match(slug):
-        return "Undisclosed company"
-    s = re.sub(r"[-_]+", " ", slug)
-    s = re.sub(r"\b(inc|llc|ltd|co|hq|careers|jobs)\b", "", s, flags=re.I).strip()
-    return " ".join(w.upper() if len(w) <= 2 else w.capitalize() for w in s.split()) or slug
 
 
 def excerpt(text: str | None, limit: int = 330) -> str:
@@ -102,18 +92,19 @@ def slugify(*parts: str) -> str:
 def site_row(r: dict) -> dict:
     board = display_name(r["company_name"], r["ats_slug"])
     # VC / accelerator boards list portfolio companies' jobs: the employer comes from the posting.
-    company = (r.get("employer_name") or "").strip() or board
+    company = counting.employer(r)
     j = {
         "id": r["id"], "s": f"{slugify(r['title'], company)}-{r['id']}", "t": r["title"], "c": company,
         "rf": r["role_family"], "lv": r["level"], "et": r["employment_type"], "rm": r["remote"],
         "loc": None if (r["city"] or r["state"]) else r["location_raw"], "city": r["city"], "st": r["state"],
         "smin": _plain(r["salary_min"]), "smax": _plain(r["salary_max"]), "sp": r["salary_period"],
-        "ss": r["salary_source"], "tools": (r["tools"] or [])[:8], "url": r["source_url"],
+        "cur": r["salary_currency"] if (r["salary_currency"] or "USD") != "USD" else None,   # left out of pay numbers
+        "ss": r["salary_source"], "tools": r["tools"] or [], "url": r["source_url"],
         "posted": (_plain(r["posted_at"]) or "")[:10], "first": _plain(r["first_seen"])[:10],
         "pt": r["pay_transparency_state"], "ex": excerpt(r["description_raw"]),
         "tr": scope.track(r["role_family"]),                     # ops | eng
         "tn": r.get("title_normalized"),                         # for counting roles (company + normalized title)
-        "rk": scope.role_key(company, r.get("title_normalized"), r["title"]),
+        "rk": counting.role_key(r),
         "sb": board if company != board else None,               # source board when it is not the employer
         "ats": r.get("ats_type"),
         "d": (r["description_raw"] or "")[:MAX_DESC_CHARS],      # full posting text for the job page
@@ -150,6 +141,10 @@ def main():
             "tracks": {"ops": sum(1 for r in site_rows if r["tr"] == "ops"), "eng": sum(1 for r in site_rows if r["tr"] == "eng")},
             "min_confidence": scope.MIN_CONFIDENCE, "jobs": site_rows}
     ops_rows = [r for r in site_rows if r["tr"] == "ops"]
+    # The day the employers' feeds were last read. An export without a new run must not look like fresh data.
+    feed["collected_on"] = feed["record"].get("collected_on")
+    feed["counting_rules"] = counting.RULES_VERSION
+    feed["headline"] = counting.headline([r for r in rows if scope.track(r["role_family"]) == "ops"])
     feed["roles"] = {"ops": len({r["rk"] for r in ops_rows}),
                      "eng": len({r["rk"] for r in site_rows if r["tr"] == "eng"})}
     feed["enterprise_ats_share"] = (round(100 * sum(1 for r in ops_rows if r.get("ats") in scope.ENTERPRISE_ATS)

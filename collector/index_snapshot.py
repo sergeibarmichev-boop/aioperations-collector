@@ -8,7 +8,7 @@ Each issue is written once and kept forever (the site serves /index/{YYYY-MM}/ f
 issues can show month-over-month change against it.
 
 Operations track only (scope decision Dec 19, 2026): engineering-track jobs (role_family agentic_engineer)
-are left out. Open roles count multi-location copies of one requisition once (collector/scope.role_key).
+are left out. Open roles count multi-location copies of one requisition once (collector/counting.py).
 
 Usage: python -m collector.index_snapshot --issue 0 --month 2026-12 [--src data/export/open_jobs.json]
        [--restated "re-stated Dec 19 after scope review"] [--force]   (--force only for a one-time re-statement)
@@ -19,7 +19,8 @@ import json
 import os
 import re
 
-from .scope import ENGINEERING_FAMILIES, ENTERPRISE_ATS, role_key
+from . import counting
+from .scope import ENGINEERING_FAMILIES, ENTERPRISE_ATS
 
 ROLE_LABELS = {
     'specialist': 'AI Operations Specialist', 'analyst': 'AI Operations Analyst',
@@ -43,14 +44,7 @@ TITLE_WORDS = [
 PAY_TRANSPARENCY = {'CA', 'CO', 'NY', 'WA', 'IL', 'MD', 'MN', 'HI', 'DC', 'NJ', 'VT', 'MA'}
 
 
-def mid(j):
-    if j.get('salary_period') != 'year' or (j.get('salary_currency') or 'USD') != 'USD':
-        return None
-    a, b = j.get('salary_min'), j.get('salary_max')
-    if a is None and b is None:
-        return None
-    a, b = a or b, b or a
-    return (a + b) / 2
+mid = counting.annual_mid
 
 
 def pct(vals, p):
@@ -68,16 +62,9 @@ def pay(vals):
             'p25': round(pct(vals, 25)) if n >= 4 else None, 'p75': round(pct(vals, 75)) if n >= 4 else None}
 
 
-def clean_company(name):
-    return re.sub(r'\s*\((Ashby|Lever|Greenhouse)\)\s*$', '', name or '').strip()
-
-
 def build(src, issue, month, restated=None):
     feed = json.load(open(src))
     jobs = [j for j in feed['jobs'] if j.get('role_family') not in ENGINEERING_FAMILIES]
-    for j in jobs:
-        if j.get('employer_name'):
-            j['company_name'] = j['employer_name']
     n = len(jobs)
     mids = [m for m in map(mid, jobs) if m is not None]
     share = lambda k: round(100 * k / n) if n else 0
@@ -95,19 +82,20 @@ def build(src, issue, month, restated=None):
 
     tools = collections.Counter(t for j in jobs for t in set(j.get('tools') or []))
     states = collections.Counter(j['state'] for j in jobs if j.get('state'))
-    companies = collections.Counter(clean_company(j['company_name']) for j in jobs)
+    companies = collections.Counter(counting.employer(j) for j in jobs)
     bands = [{'label': lab, 'jobs': sum(1 for m in mids if lo <= m < hi)} for lo, hi, lab in BANDS]
     pt = [j for j in jobs if j.get('state') in PAY_TRANSPARENCY]
 
     return {
         'issue': issue,
+        'counting_rules': counting.RULES_VERSION,
         'month': month,
         'title': 'AI Operations Hiring Index #%d' % issue,
         'data_date': feed['exported_at'][:10],
         'exported_at': feed['exported_at'],
         'headline': {
             'open_jobs': n,
-            'open_roles': len({role_key(clean_company(j['company_name']), j.get('title_normalized'), j['title']) for j in jobs}),
+            'open_roles': len({counting.role_key(j) for j in jobs}),
             'companies_hiring': len(companies),
             'companies_tracked': feed.get('companies_tracked'),
             'median_pay': round(pct(mids, 50)) if mids else None,
