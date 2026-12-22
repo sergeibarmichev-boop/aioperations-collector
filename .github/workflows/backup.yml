@@ -1,0 +1,48 @@
+name: database-backup
+
+# Daily full copy of the database, restored into an empty Postgres and compared before it is stored in the
+# PRIVATE data repo (collector/backup.py). Never add an artifact step here: this repo is public and the
+# copy holds subscriber emails. A failed run is meant to be red: a missing copy should be noticed.
+on:
+  schedule:
+    - cron: "41 13 * * *"   # after the nightly run and the last watchdog check
+  workflow_dispatch:
+  push:                     # a change to the backup itself is tested at once, without storing a copy
+    paths:
+      - collector/backup.py
+      - .github/workflows/backup.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:   # empty database for the restore test; same major version as Supabase
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: restore-test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          BACKUP_REPO: ${{ github.repository_owner }}/aioperations-data
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+          RESTORE_DSN: postgresql://postgres:restore-test@localhost:5432/postgres
+          PG_TOOLS: docker run --rm --network host -e PGPASSWORD -v /tmp:/tmp postgres:17
+        run: python -m collector.backup run ${{ github.event_name == 'push' && '--dry-run' || '' }}
