@@ -53,3 +53,9 @@ def test_record_starts_at_full_coverage():
     assert nf.record_start({}) is None
     assert nf.record_start({a: 3000}) == a                              # day one is all there is
     assert nf.record_start({a: 3000, b: 5900, c: 6000}) == b            # day one covered half the boards: not in the line
+
+
+def test_a_board_tracked_twice_counts_once():
+    rows = [{"company_id": c, "ats_type": "ashby", "ats_slug": s, "ats_job_id": i} for c, s, i in
+            [(9, "acme", "1"), (2, "Acme", "1"), (2, "Acme", "2"), (3, "beta", "1")]]
+    assert sorted((r["company_id"], r["ats_job_id"]) for r in nearby.one_per_posting(rows)) == [(2, "1"), (2, "2"), (3, "1")]

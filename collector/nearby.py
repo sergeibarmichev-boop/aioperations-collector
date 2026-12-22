@@ -257,12 +257,20 @@ def employer(j: dict) -> str:
     return re.sub(r"[\s\-]+linkedin$", "", display_name(j.get("company_name"), j.get("ats_slug")), flags=re.I)
 
 
+def one_per_posting(jobs: list[dict]) -> list[dict]:
+    """A board tracked twice ("Acme" and "acme" are one Ashby board) gives each posting once, from the older entry."""
+    out: dict[tuple, dict] = {}
+    for j in sorted(jobs, key=lambda j: j["company_id"]):
+        out.setdefault((j["ats_type"], j["ats_slug"].lower(), j["ats_job_id"]), j)
+    return list(out.values())
+
+
 def day_jobs(cur, d: date) -> list[dict]:
     """The postings that count on day d, all groups. The daily numbers and the site feed both start here."""
     cur.execute(f"""select n.*, {IN_CORE} as in_core, c.ats_type, c.ats_slug, c.name as company_name
                     from nearby_jobs n join companies c on c.id = n.company_id
                     where n.id in (select j.id from nearby_jobs j where j.fit = 'role' and {ON_BOARD})""", {"d": d})
-    return cur.fetchall()
+    return one_per_posting(cur.fetchall())
 
 
 def freeze_day(conn, d: date) -> int:
