@@ -1,7 +1,7 @@
 """Nearby job titles, tracked apart from the AI operations dataset (approved Dec 22, 2026).
 
 Five groups next to the profession: forward deployed engineer, AI implementation, AI enablement, AI automation,
-applied AI. They live in their own tables (sql/015_nearby_jobs.sql). Nothing here writes to jobs, job_snapshots,
+applied AI. They live in their own tables (sql/017_nearby_jobs.sql). Nothing here writes to jobs, job_snapshots,
 company_snapshots or daily_stats, so the AI operations count, Index, salaries and trends cannot move.
 A posting can be in both places (an "AI Automation Specialist" is an AI operations job and an AI automation
 job); the `open_jobs_outside_core` number counts only those the main dataset does not already have.
@@ -70,7 +70,8 @@ TRACKED = ("title", "location_raw", "salary_min", "salary_max", "salary_period",
 COLUMNS = ("title", "source_url", "location_raw", "city", "state", "country", "remote", "us_eligible", "employment_type",
            "salary_min", "salary_max", "salary_currency", "salary_period", "salary_source", "tools", "description_raw",
            "description_hash", "posted_at")
-PENDING_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "nearby")   # days read without the database
+# Days read without the database. The files hold full postings: keep them out of a public repository.
+PENDING_DIR = os.environ.get("NEARBY_PENDING_DIR") or os.path.join(os.path.dirname(__file__), "..", "data", "nearby")
 CLOSE_AFTER_MISSES = 3          # same rule as the main dataset
 
 
@@ -95,7 +96,7 @@ class Tracker:
         self.conn, self.fields = conn, posting_fields
         cur = conn.cursor()
         cur.execute("select to_regclass('public.nearby_daily') is not null")
-        self.enabled = cur.fetchone()[0]             # sql/015 applied
+        self.enabled = cur.fetchone()[0]             # sql/017 applied
         self.stats = {"enabled": self.enabled, "rules": RULES_VERSION, "seen": 0, "new": 0, "changed": 0,
                       "closed": 0, "errors": 0}
         if not self.enabled:
@@ -232,6 +233,10 @@ ON_BOARD = """(exists (select 1 from nearby_snapshots s where s.job_id = j.id an
       and not exists (select 1 from company_snapshots x where x.company_id = j.company_id and x.seen_at = %(d)s)
       and exists (select 1 from nearby_snapshots s where s.job_id = j.id
                   and s.seen_at between %(d)s::date - 7 and %(d)s::date - 1)))"""
+# A job found the first time its board is read was not posted that day: it is not a new job.
+KNOWN_BOARD = """(exists (select 1 from nearby_boards b where b.company_id = j.company_id and b.first_read < %(d)s)
+  or exists (select 1 from nearby_snapshots s join nearby_jobs o on o.id = s.job_id
+             where o.company_id = j.company_id and s.seen_at < %(d)s))"""
 IN_CORE = f"""exists (select 1 from jobs c where c.company_id = n.company_id and c.ats_job_id = n.ats_job_id
                       and {scope.DATASET_SQL.replace('j.', 'c.')})"""
 
@@ -241,12 +246,35 @@ def _annual_mid(j: dict) -> float | None:
     return annual_mid(j)
 
 
+def employer(j: dict) -> str:
+    """Company name. A company's second board made for LinkedIn ("SingleStore-LinkedIn") is the same company."""
+    from .counting import display_name
+    name = re.sub(r"[\s\-]+linkedin$", "", display_name(j.get("company_name"), j.get("ats_slug")), flags=re.I)
+    if "|" in (j.get("ats_slug") or ""):         # Workday names can carry a payroll code: "100 Salesforce"
+        name = re.sub(r"^\d+\s+", "", name)
+    return name
+
+
+def one_per_posting(jobs: list[dict]) -> list[dict]:
+    """A board tracked twice ("Acme" and "acme" are one Ashby board) gives each posting once, from the older entry."""
+    out: dict[tuple, dict] = {}
+    for j in sorted(jobs, key=lambda j: j["company_id"]):
+        out.setdefault((j["ats_type"], j["ats_slug"].lower(), j["ats_job_id"]), j)
+    return list(out.values())
+
+
+def day_jobs(cur, d: date) -> list[dict]:
+    """The postings that count on day d, all groups. The daily numbers and the site feed both start here."""
+    cur.execute(f"""select n.*, {IN_CORE} as in_core, c.ats_type, c.ats_slug, c.name as company_name
+                    from nearby_jobs n join companies c on c.id = n.company_id
+                    where n.id in (select j.id from nearby_jobs j where j.fit = 'role' and {ON_BOARD})""", {"d": d})
+    return one_per_posting(cur.fetchall())
+
+
 def freeze_day(conn, d: date) -> int:
     from psycopg.rows import dict_row
     cur = conn.cursor(row_factory=dict_row)
-    cur.execute(f"""select n.*, {IN_CORE} as in_core, c.ats_type from nearby_jobs n join companies c on c.id = n.company_id
-                    where n.id in (select j.id from nearby_jobs j where j.fit = 'role' and {ON_BOARD})""", {"d": d})
-    jobs = cur.fetchall()
+    jobs = day_jobs(cur, d)
     rows = []
     for g in GROUP_KEYS:
         mine = [j for j in jobs if j["group_key"] == g]
@@ -255,18 +283,20 @@ def freeze_day(conn, d: date) -> int:
         mids = [m for m in map(_annual_mid, us) if m]
         rows += [(g, "open_jobs", "", n, n),
                  (g, "open_jobs_outside_core", "", sum(1 for j in us if not j["in_core"]), n),
-                 (g, "open_roles", "", len({scope.role_key(str(j["company_id"]), None, j["title"]) for j in us}), n),
-                 (g, "companies_hiring", "", len({j["company_id"] for j in us}), n),
+                 (g, "open_roles", "", len({scope.role_key(employer(j), None, j["title"]) for j in us}), n),
+                 (g, "companies_hiring", "", len({employer(j) for j in us}), n),
                  (g, "location_unknown", "", sum(1 for j in mine if j["us_eligible"] is None), len(mine)),
                  (g, "remote_jobs", "", sum(1 for j in us if j["remote"] == "remote"), n),
                  (g, "median_pay", "", round(statistics.median(mids)) if mids else None, len(mids))]
         for metric, vals in (("ats", [j["ats_type"] for j in us]), ("tool", [t for j in us for t in j["tools"] or []])):
             rows += [(g, metric, v, vals.count(v), n) for v in sorted(set(vals))]
-        for metric, col in (("new_jobs", "first_seen"), ("closed_jobs", "closed_at")):
-            cur.execute(f"select count(*) as n from nearby_jobs where group_key = %s and fit = 'role' and us_eligible "
-                        f"and {col}::date = %s", (g, d))
+        for metric, cond in (("new_jobs", f"first_seen::date = %(d)s and {KNOWN_BOARD}"), ("closed_jobs", "closed_at::date = %(d)s")):
+            cur.execute(f"select count(*) as n from nearby_jobs j where group_key = %(g)s and fit = 'role' and us_eligible "
+                        f"and {cond}", {"g": g, "d": d})
             rows.append((g, metric, "", cur.fetchone()["n"], None))
-    cur.execute("""select (select count(*) from company_snapshots where seen_at = %(d)s) as nightly,
+    # A day before the nightly run tracked these titles exists only as a file, however many boards the main run read.
+    cur.execute("""select (select count(*) from company_snapshots where seen_at = %(d)s
+                             and %(d)s >= (select min(first_read) from nearby_boards)) as nightly,
                           (select max(boards_ok) from nearby_imports where seen_at = %(d)s) as file""", {"d": d})
     b = cur.fetchone()
     rows.append(("all", "boards_read", "", max(b["nightly"], b["file"] or 0), None))   # coverage: read before comparing days

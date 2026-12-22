@@ -80,6 +80,9 @@ US_HINT = re.compile(r"\b(united states|usa|u\.s\.|us-remote|remote[\s\-,(]*us\b
 US_COUNTRY = {"US", "USA", "U.S.", "U.S.A.", "UNITED STATES", "UNITED STATES OF AMERICA", "AMERICA"}
 
 
+WASHINGTON_DC = re.compile(r"\bwashington,?\s*d\.?\s?c\b", re.I)
+
+
 def parse_location(loc: str | None, country: str | None = None, region: str | None = None,
                    workplace: str | None = None) -> dict:
     """Return remote, city, state, country, us_eligible (None = unknown, Claude decides)."""
@@ -110,6 +113,8 @@ def parse_location(loc: str | None, country: str | None = None, region: str | No
         m = re.search(r",\s*([A-Z]{2})\b", text)
         if m and m.group(1) in STATES:
             state = m.group(1)
+    if not state and WASHINGTON_DC.search(text):      # "Washington, D.C." is not the state of Washington
+        state = "DC"
     if not state:
         for name, code in NAME_TO_CODE.items():
             if re.search(rf"\b{re.escape(name)}\b", low):
