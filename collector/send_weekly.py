@@ -97,6 +97,9 @@ def sync_subscribers(conn, brevo: Brevo, list_id: int) -> int:
     return len(rows)
 
 
+ADDRESS_MISSING = "[mailing address to be added before sending]"
+
+
 def finish_html(body: str, address: str) -> str:
     """Put Brevo's unsubscribe link and the postal address where weekly_email.build left its marker."""
     marker = "{{unsubscribe}}"
@@ -120,13 +123,16 @@ def draft(conn, brevo: Brevo, day: date, poll_key: str) -> None:
     check_fresh(feed["exported_at"])
     first = conn.execute("select not exists (select 1 from email_issues where status = 'sent')").fetchone()[0]
     body, meta = weekly_email.build(day, poll_key, feed, weekly_email.load_last_week(conn, day), first)
-    body = finish_html(body, env("EMAIL_POSTAL_ADDRESS"))
+    # Without an address the test copy can still be looked at; send() refuses to mail it to subscribers.
+    body = finish_html(body, os.environ.get("EMAIL_POSTAL_ADDRESS") or ADDRESS_MISSING)
     list_id = brevo.list_id()
     print("unsubscribed since last time:", sync_unsubscribes(conn, brevo, list_id))
     print("new subscribers copied:", sync_subscribers(conn, brevo, list_id))
     campaign = {"name": f"Weekly {day}", "subject": meta["subject"], "htmlContent": body,
-                "sender": {"name": "AI Operations Weekly", "email": os.environ.get("EMAIL_FROM") or "weekly@aioperations.io"},
-                "recipients": {"listIds": [list_id]}}
+                "sender": {"name": "AI Operations Weekly", "email": os.environ.get("EMAIL_FROM") or "weekly@aioperations.io"}}
+    # Brevo refuses a campaign whose list is empty; send() sets the recipients anyway.
+    if conn.execute("select exists (select 1 from subscribers where status = 'active')").fetchone()[0]:
+        campaign["recipients"] = {"listIds": [list_id]}
     campaign_id = row and row[1]
     if campaign_id:
         brevo.call("PUT", f"/emailCampaigns/{campaign_id}", json=campaign)
@@ -144,6 +150,9 @@ def draft(conn, brevo: Brevo, day: date, poll_key: str) -> None:
 
 
 def send(conn, brevo: Brevo, day: date) -> None:
+    if conn.execute("select 1 from email_issues where issue_date = %s and position(%s in html) > 0",
+                    (day, ADDRESS_MISSING)).fetchone():
+        raise SystemExit("This issue has no mailing address in the footer. Add EMAIL_POSTAL_ADDRESS and run draft again.")
     list_id = brevo.list_id()
     sync_unsubscribes(conn, brevo, list_id)
     sync_subscribers(conn, brevo, list_id)
@@ -153,6 +162,10 @@ def send(conn, brevo: Brevo, day: date) -> None:
         return
     if n > FREE_DAILY_LIMIT:
         raise SystemExit(f"{n} subscribers is over Brevo's free {FREE_DAILY_LIMIT} a day; the list needs splitting over days.")
+    ready = conn.execute("select campaign_id from email_issues where issue_date = %s and status = 'draft' "
+                         "and tested_at is not null", (day,)).fetchone()
+    if ready:
+        brevo.call("PUT", f"/emailCampaigns/{ready[0]}", json={"recipients": {"listIds": [list_id]}})
     # Claim the issue before calling Brevo: if the call fails half way, a second run stops instead of mailing twice.
     row = conn.execute("update email_issues set status = 'sending', recipients = %s where issue_date = %s "
                        "and status = 'draft' and tested_at is not null returning campaign_id", (n, day)).fetchone()
