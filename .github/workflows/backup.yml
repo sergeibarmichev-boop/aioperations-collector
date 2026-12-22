@@ -2,7 +2,8 @@ name: database-backup
 
 # Daily full copy of the database, restored into an empty Postgres and compared before it is stored in the
 # PRIVATE data repo (collector/backup.py). Never add an artifact step here: this repo is public and the
-# copy holds subscriber emails. A failed run is meant to be red: a missing copy should be noticed.
+# copy holds subscriber emails. A failed run is recorded in
+# pipeline_events, which the Monday report prints; Actions emails are off.
 on:
   schedule:
     - cron: "41 13 * * *"   # after the nightly run and the last watchdog check

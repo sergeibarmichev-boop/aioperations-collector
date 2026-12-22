@@ -211,12 +211,26 @@ def run(dry_run: bool) -> None:
     print(f"stored in the private repo, release {tag}")
 
 
+def failed(reason: str, record: bool) -> int:
+    """A missed copy goes to the weekly report through pipeline_events; nobody is emailed about a red run."""
+    print(f"::error::Backup: {reason}")
+    if record:
+        try:
+            with psycopg.connect(db.dsn(), autocommit=True) as conn:
+                conn.execute("insert into pipeline_events (kind, day, detail) values "
+                             "('db_backup_failed', (now() at time zone 'utc')::date, %s)", (Jsonb({"reason": reason}),))
+        except (psycopg.Error, SystemExit):   # database unreachable: the report still shows the last copy's age
+            print("::warning::Backup: the failure could not be recorded")
+    return 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("run").add_argument("--dry-run", action="store_true")
     sub.add_parser("restore").add_argument("file")
     args = ap.parse_args()
+    record = args.cmd == "run" and not args.dry_run
     try:
         if args.cmd == "run":
             run(args.dry_run)
@@ -224,11 +238,11 @@ def main() -> int:
             restore(os.environ["RESTORE_DSN"], os.path.abspath(args.file))
             print("restored")
     except BackupError as e:
-        print(f"::error::Backup: {e}")
-        return 1
+        return failed(str(e), record)
     except psycopg.Error as e:   # the message can quote data or hosts
-        print(f"::error::Backup: database error {e.__class__.__name__} ({e.sqlstate})")
-        return 1
+        return failed(f"database error {e.__class__.__name__} ({e.sqlstate})", record)
+    except requests.RequestException as e:
+        return failed(f"network error {e.__class__.__name__}", record)
     return 0
 
 
