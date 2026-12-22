@@ -4,6 +4,8 @@ Usage: python -m collector.report
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import psycopg
 
 from . import db, scope
@@ -77,7 +79,9 @@ def pipeline_health(conn):
     except Exception:   # sql/012 not applied yet
         conn.rollback()
         return
-    print("last tested database copy stored:", f"{backup:%Y-%m-%d %H:%M} UTC" if backup else "none")
+    late = backup is None or datetime.now(timezone.utc) - backup > timedelta(days=2)
+    print("last tested database copy stored:", f"{backup:%Y-%m-%d %H:%M} UTC" if backup else "none",
+          "<-- OVERDUE, check the database-backup workflow" if late else "")
     print("watchdog events, last 7 days:", "none" if not rows else "")
     for day, kind, at in rows:
         print(f"  {day} {kind} (at {at:%Y-%m-%d %H:%M} UTC)")
