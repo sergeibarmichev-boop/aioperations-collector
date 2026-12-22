@@ -72,6 +72,10 @@ def main():
         import psycopg
         with psycopg.connect(dsn) as conn:
             for r in found:
+                # the same board under other letter case is already tracked: use the spelling we have
+                have = conn.execute("""select ats_slug from companies where ats_type = %s and lower(ats_slug) = lower(%s)
+                                       order by active desc, id limit 1""", (r["ats_type"], r["ats_slug"])).fetchone()
+                r["ats_slug"] = have[0] if have else r["ats_slug"]
                 conn.execute("""insert into companies (name, domain, ats_type, ats_slug, source)
                                 values (%s, %s, %s, %s, %s)
                                 on conflict (ats_type, ats_slug) do update set active = true""",

@@ -32,6 +32,14 @@ CHANGES = {
        "older code had left out 30 reviewed jobs and one job missing from a single night's read.",
 }
 
+# Errors in the data that were put right later. The rules did not change, so the version stays; the days were counted again.
+CORRECTIONS = {
+    "2026-12-22": "Dec 19, 20 and 22 were counted again. 229 company boards had been tracked twice under different letter "
+                  "case (two operations postings on Dec 20 and 22 were copies). A posting that does not state its work "
+                  "arrangement had been recorded as on-site; it is now 'not stated'. Pay on postings that list several "
+                  "places is now the range for the job's own place.",
+}
+
 # Open at the end of day %(d)s. Same rule as the site feed's "closed_at is null", applied to a past day.
 OPEN_ON_DAY_SQL = "j.first_seen::date <= %(d)s and (j.closed_at is null or j.closed_at::date > %(d)s)"
 

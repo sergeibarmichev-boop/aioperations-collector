@@ -9,12 +9,12 @@
   "open_roles": 71,
   "companies_hiring": 60,
   "companies_tracked": 3483,
-  "median_pay": 166500,
-  "p25_pay": 137175,
+  "median_pay": 167250,
+  "p25_pay": 138262,
   "p75_pay": 196000,
-  "with_salary": 67,
-  "salary_share": 85,
-  "remote_share": 23,
+  "with_salary": 68,
+  "salary_share": 86,
+  "remote_share": 28,
   "title_says_ai_ops_share": 27
  },
  "roles": [
@@ -24,8 +24,8 @@
    "jobs": 22,
    "share": 28,
    "pay": {
-    "n": 21,
-    "median": 175000,
+    "n": 22,
+    "median": 178625,
     "p25": 155000,
     "p75": 196000
    }
@@ -103,8 +103,8 @@
    }
   },
   {
-   "key": "analyst",
-   "label": "AI Operations Analyst",
+   "key": "associate",
+   "label": "AI Operations Associate",
    "jobs": 2,
    "share": 3,
    "pay": {
@@ -115,8 +115,8 @@
    }
   },
   {
-   "key": "associate",
-   "label": "AI Operations Associate",
+   "key": "analyst",
+   "label": "AI Operations Analyst",
    "jobs": 2,
    "share": 3,
    "pay": {
@@ -158,10 +158,10 @@
    "jobs": 34,
    "share": 43,
    "pay": {
-    "n": 31,
-    "median": 187500,
+    "n": 32,
+    "median": 188750,
     "p25": 155000,
-    "p75": 210800
+    "p75": 210200
    }
   },
   {
@@ -193,37 +193,49 @@
   {
    "key": "remote",
    "label": "Remote",
-   "jobs": 18,
-   "share": 23,
+   "jobs": 22,
+   "share": 28,
    "pay": {
-    "n": 15,
-    "median": 155114,
-    "p25": 132000,
-    "p75": 202300
+    "n": 19,
+    "median": 168845,
+    "p25": 137000,
+    "p75": 194000
    }
   },
   {
    "key": "hybrid",
    "label": "Hybrid",
-   "jobs": 14,
-   "share": 18,
+   "jobs": 23,
+   "share": 29,
    "pay": {
-    "n": 14,
-    "median": 164250,
-    "p25": 115750,
-    "p75": 200875
+    "n": 21,
+    "median": 175000,
+    "p25": 145000,
+    "p75": 206500
    }
   },
   {
    "key": "onsite",
    "label": "On-site",
-   "jobs": 47,
-   "share": 59,
+   "jobs": 19,
+   "share": 24,
    "pay": {
-    "n": 38,
+    "n": 16,
+    "median": 155000,
+    "p25": 117500,
+    "p75": 187500
+   }
+  },
+  {
+   "key": "other",
+   "label": "Not stated",
+   "jobs": 15,
+   "share": 19,
+   "pay": {
+    "n": 12,
     "median": 168000,
-    "p25": 145362,
-    "p75": 194500
+    "p25": 143488,
+    "p75": 191500
    }
   }
  ],
@@ -238,7 +250,7 @@
   },
   {
    "label": "$150K–$200K",
-   "jobs": 28
+   "jobs": 29
   },
   {
    "label": "$200K–$250K",
@@ -266,22 +278,22 @@
    "share": 25
   },
   {
-   "label": "Salesforce",
-   "jobs": 19,
-   "share": 24
-  },
-  {
    "label": "MCP",
    "jobs": 16,
    "share": 20
   },
   {
-   "label": "TypeScript",
+   "label": "Salesforce",
+   "jobs": 16,
+   "share": 20
+  },
+  {
+   "label": "Zapier",
    "jobs": 11,
    "share": 14
   },
   {
-   "label": "Zapier",
+   "label": "TypeScript",
    "jobs": 11,
    "share": 14
   },
@@ -301,17 +313,7 @@
    "share": 10
   },
   {
-   "label": "RAG",
-   "jobs": 7,
-   "share": 9
-  },
-  {
-   "label": "HubSpot",
-   "jobs": 7,
-   "share": 9
-  },
-  {
-   "label": "Make",
+   "label": "OpenAI",
    "jobs": 7,
    "share": 9
   },
@@ -321,7 +323,17 @@
    "share": 9
   },
   {
-   "label": "OpenAI",
+   "label": "Make",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "RAG",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "HubSpot",
    "jobs": 7,
    "share": 9
   }
@@ -329,18 +341,13 @@
  "states": [
   {
    "label": "CA",
-   "jobs": 28,
-   "share": 35
+   "jobs": 27,
+   "share": 34
   },
   {
    "label": "NY",
    "jobs": 18,
    "share": 23
-  },
-  {
-   "label": "DC",
-   "jobs": 3,
-   "share": 4
   },
   {
    "label": "TX",
@@ -353,19 +360,14 @@
    "share": 4
   },
   {
+   "label": "DC",
+   "jobs": 3,
+   "share": 4
+  },
+  {
    "label": "WA",
    "jobs": 2,
    "share": 3
-  },
-  {
-   "label": "PA",
-   "jobs": 1,
-   "share": 1
-  },
-  {
-   "label": "KY",
-   "jobs": 1,
-   "share": 1
   },
   {
    "label": "CO",
@@ -376,9 +378,19 @@
    "label": "NJ",
    "jobs": 1,
    "share": 1
+  },
+  {
+   "label": "KY",
+   "jobs": 1,
+   "share": 1
+  },
+  {
+   "label": "PA",
+   "jobs": 1,
+   "share": 1
   }
  ],
- "no_state": 18,
+ "no_state": 19,
  "title_words": [
   {
    "label": "\"AI Operations\" or \"AI Ops\"",
@@ -449,13 +461,13 @@
   }
  ],
  "pay_transparency": {
-  "jobs": 56,
+  "jobs": 55,
   "with_salary": 51,
-  "other_jobs": 23,
-  "other_with_salary": 16
+  "other_jobs": 24,
+  "other_with_salary": 17
  },
  "enterprise_ats_share": null,
- "restated": "Re-stated Dec 19 after scope review: operations track only (79 jobs, was 123); engineers who build agents are counted on their own page.",
+ "restated": "Index #0 re-stated Dec 20 after the scope review (operations track only; engineering shown separately): 71 open roles in 79 postings, was 123 postings. Corrected Dec 22, after every listed job was checked against its posting: postings that do not say where the work is done had been counted as on-site and are now \"Not stated\" (remote is 28%, was 23%), and one posted pay range was added (median $167K; it was $166.5K). The number of roles, postings and companies did not change.",
  "excluded_from_pay": {
   "hourly": 1,
   "non_usd": 0

@@ -83,7 +83,8 @@ def day_rows(cur, d: date) -> list[tuple[str, str, float | None, int | None]]:
     cur.execute("""select count(*) as boards, sum(total_jobs) filter (where complete) as total,
                           sum(us_jobs) filter (where complete) as us, sum(ai_title_jobs) filter (where complete) as ai,
                           sum(family_jobs) as family, count(*) filter (where complete) as complete_boards
-                   from company_snapshots where seen_at = %(d)s""", {"d": d})
+                   from company_snapshots s join companies c on c.id = s.company_id
+                   where s.seen_at = %(d)s and c.duplicate_of is null""", {"d": d})
     m = cur.fetchone()
     if m["boards"]:
         rows += [("market_boards_read", "", m["boards"], None), ("market_total_jobs", "", m["total"], m["complete_boards"]),

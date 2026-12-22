@@ -96,6 +96,7 @@ def site_row(r: dict) -> dict:
     j = {
         "id": r["id"], "s": f"{slugify(r['title'], company)}-{r['id']}", "t": r["title"], "c": company,
         "rf": r["role_family"], "lv": r["level"], "et": r["employment_type"], "rm": r["remote"],
+        "ml": r["location_raw"] if re.search(r"[;|]| or ", re.sub(r"\(.*?\)", "", r["location_raw"] or "")) else None,   # several places
         "loc": None if (r["city"] or r["state"]) else r["location_raw"], "city": r["city"], "st": r["state"],
         "smin": _plain(r["salary_min"]), "smax": _plain(r["salary_max"]), "sp": r["salary_period"],
         "cur": r["salary_currency"] if (r["salary_currency"] or "USD") != "USD" else None,   # left out of pay numbers
@@ -130,6 +131,9 @@ def main():
         rows = conn.execute(QUERY).fetchall()
         n_companies = conn.execute("select count(*) as n from companies where active").fetchone()["n"]
         record = conn.execute(RECORD).fetchone()
+        boards_read = conn.execute("""select count(*) as n from companies where active and last_fetch_ok >=
+                                      (select max(started_at) from collector_runs where finished_at is not null
+                                       and companies_ok > 0) - interval '24 hours'""").fetchone()["n"]
     exported_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     os.makedirs(args.outdir, exist_ok=True)
     full = {"exported_at": exported_at, "companies_tracked": n_companies, "open_jobs": len(rows),
@@ -143,6 +147,7 @@ def main():
     ops_rows = [r for r in site_rows if r["tr"] == "ops"]
     # The day the employers' feeds were last read. An export without a new run must not look like fresh data.
     feed["collected_on"] = feed["record"].get("collected_on")
+    feed["boards_read"] = boards_read       # read in the last day: the nightly time budget does not reach every board
     feed["counting_rules"] = counting.RULES_VERSION
     feed["headline"] = counting.headline([r for r in rows if scope.track(r["role_family"]) == "ops"])
     feed["roles"] = {"ops": len({r["rk"] for r in ops_rows}),
