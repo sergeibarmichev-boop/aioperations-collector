@@ -131,7 +131,13 @@ def differences(a: dict, b: dict) -> list[str]:
     """Names of the tables and object kinds that differ (names only: this goes to the public log)."""
     names = set(a["tables"]) | set(b["tables"])
     out = [f"table {n}" for n in sorted(names) if a["tables"].get(n) != b["tables"].get(n)]
-    return out + [k for k in a["objects"] if a["objects"][k] != b["objects"].get(k)]
+    out += [k for k in a["objects"] if k != "sequences" and a["objects"][k] != b["objects"].get(k)]
+    # id counters ignore snapshots: a collector running during the dump moves them on, and the dump reads them
+    # after the fingerprint. So the restored counter may be ahead, never behind or missing.
+    sa, sb = a["objects"].get("sequences", {}), b["objects"].get("sequences", {})
+    if set(sa) != set(sb) or any((sb[k] or 0) < (v or 0) for k, v in sa.items()):
+        out.append("sequences")
+    return out
 
 
 def sha256(path: str) -> str:

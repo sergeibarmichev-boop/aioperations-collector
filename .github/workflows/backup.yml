@@ -28,8 +28,9 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: restore-test
+          POSTGRES_INITDB_ARGS: "-c log_min_messages=fatal"   # its log is printed publicly; errors can quote rows
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
