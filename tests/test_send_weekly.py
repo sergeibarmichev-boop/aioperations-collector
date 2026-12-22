@@ -40,8 +40,6 @@ def test_footer_has_unsubscribe_and_address():
 
 
 def test_real_issue_has_the_marker():
-    if not os.path.exists("data/export/site_jobs.json"):
-        pytest.skip("needs a site export (kept in the private data repo)")
     body, _ = weekly_email.build(DAY, "first_ai_tool")
     assert body.count("{{unsubscribe}}") == 1
 
