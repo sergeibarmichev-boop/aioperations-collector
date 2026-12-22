@@ -1,0 +1,463 @@
+{
+ "issue": 0,
+ "month": "2026-12",
+ "title": "AI Operations Hiring Index #0",
+ "data_date": "2026-12-19",
+ "exported_at": "2026-12-19T15:42:28Z",
+ "headline": {
+  "open_jobs": 79,
+  "open_roles": 71,
+  "companies_hiring": 60,
+  "companies_tracked": 3483,
+  "median_pay": 166500,
+  "p25_pay": 137175,
+  "p75_pay": 196000,
+  "with_salary": 67,
+  "salary_share": 85,
+  "remote_share": 23,
+  "title_says_ai_ops_share": 27
+ },
+ "roles": [
+  {
+   "key": "manager",
+   "label": "AI Operations Manager",
+   "jobs": 22,
+   "share": 28,
+   "pay": {
+    "n": 21,
+    "median": 175000,
+    "p25": 155000,
+    "p75": 196000
+   }
+  },
+  {
+   "key": "lead",
+   "label": "AI Operations Lead",
+   "jobs": 15,
+   "share": 19,
+   "pay": {
+    "n": 15,
+    "median": 193000,
+    "p25": 168000,
+    "p75": 217750
+   }
+  },
+  {
+   "key": "engineer",
+   "label": "AI Operations Engineer",
+   "jobs": 14,
+   "share": 18,
+   "pay": {
+    "n": 10,
+    "median": 165000,
+    "p25": 145000,
+    "p75": 187875
+   }
+  },
+  {
+   "key": "specialist",
+   "label": "AI Operations Specialist",
+   "jobs": 11,
+   "share": 14,
+   "pay": {
+    "n": 9,
+    "median": 120000,
+    "p25": 107500,
+    "p75": 130000
+   }
+  },
+  {
+   "key": "automation_specialist",
+   "label": "AI Automation Specialist",
+   "jobs": 7,
+   "share": 9,
+   "pay": {
+    "n": 5,
+    "median": 147500,
+    "p25": 134000,
+    "p75": 187500
+   }
+  },
+  {
+   "key": "head",
+   "label": "Head of AI Operations / Director",
+   "jobs": 4,
+   "share": 5,
+   "pay": {
+    "n": 1,
+    "median": null,
+    "p25": null,
+    "p75": null
+   }
+  },
+  {
+   "key": "agent_operator",
+   "label": "Agent Operator",
+   "jobs": 2,
+   "share": 3,
+   "pay": {
+    "n": 2,
+    "median": null,
+    "p25": null,
+    "p75": null
+   }
+  },
+  {
+   "key": "analyst",
+   "label": "AI Operations Analyst",
+   "jobs": 2,
+   "share": 3,
+   "pay": {
+    "n": 2,
+    "median": null,
+    "p25": null,
+    "p75": null
+   }
+  },
+  {
+   "key": "associate",
+   "label": "AI Operations Associate",
+   "jobs": 2,
+   "share": 3,
+   "pay": {
+    "n": 2,
+    "median": null,
+    "p25": null,
+    "p75": null
+   }
+  }
+ ],
+ "levels": [
+  {
+   "key": "entry",
+   "label": "Entry",
+   "jobs": 6,
+   "share": 8,
+   "pay": {
+    "n": 5,
+    "median": 80000,
+    "p25": 80000,
+    "p75": 95000
+   }
+  },
+  {
+   "key": "mid",
+   "label": "Mid",
+   "jobs": 20,
+   "share": 25,
+   "pay": {
+    "n": 15,
+    "median": 144750,
+    "p25": 130000,
+    "p75": 165000
+   }
+  },
+  {
+   "key": "senior",
+   "label": "Senior",
+   "jobs": 34,
+   "share": 43,
+   "pay": {
+    "n": 31,
+    "median": 187500,
+    "p25": 155000,
+    "p75": 210800
+   }
+  },
+  {
+   "key": "manager",
+   "label": "Manager",
+   "jobs": 14,
+   "share": 18,
+   "pay": {
+    "n": 14,
+    "median": 178625,
+    "p25": 150488,
+    "p75": 195750
+   }
+  },
+  {
+   "key": "director",
+   "label": "Director",
+   "jobs": 5,
+   "share": 6,
+   "pay": {
+    "n": 2,
+    "median": null,
+    "p25": null,
+    "p75": null
+   }
+  }
+ ],
+ "remote": [
+  {
+   "key": "remote",
+   "label": "Remote",
+   "jobs": 18,
+   "share": 23,
+   "pay": {
+    "n": 15,
+    "median": 155114,
+    "p25": 132000,
+    "p75": 202300
+   }
+  },
+  {
+   "key": "hybrid",
+   "label": "Hybrid",
+   "jobs": 14,
+   "share": 18,
+   "pay": {
+    "n": 14,
+    "median": 164250,
+    "p25": 115750,
+    "p75": 200875
+   }
+  },
+  {
+   "key": "onsite",
+   "label": "On-site",
+   "jobs": 47,
+   "share": 59,
+   "pay": {
+    "n": 38,
+    "median": 168000,
+    "p25": 145362,
+    "p75": 194500
+   }
+  }
+ ],
+ "salary_bands": [
+  {
+   "label": "Under $100K",
+   "jobs": 6
+  },
+  {
+   "label": "$100K–$150K",
+   "jobs": 18
+  },
+  {
+   "label": "$150K–$200K",
+   "jobs": 28
+  },
+  {
+   "label": "$200K–$250K",
+   "jobs": 12
+  },
+  {
+   "label": "$250K and up",
+   "jobs": 3
+  }
+ ],
+ "tools": [
+  {
+   "label": "Claude",
+   "jobs": 26,
+   "share": 33
+  },
+  {
+   "label": "Python",
+   "jobs": 25,
+   "share": 32
+  },
+  {
+   "label": "SQL",
+   "jobs": 20,
+   "share": 25
+  },
+  {
+   "label": "Salesforce",
+   "jobs": 19,
+   "share": 24
+  },
+  {
+   "label": "MCP",
+   "jobs": 16,
+   "share": 20
+  },
+  {
+   "label": "TypeScript",
+   "jobs": 11,
+   "share": 14
+  },
+  {
+   "label": "Zapier",
+   "jobs": 11,
+   "share": 14
+  },
+  {
+   "label": "Cursor",
+   "jobs": 9,
+   "share": 11
+  },
+  {
+   "label": "Evals",
+   "jobs": 9,
+   "share": 11
+  },
+  {
+   "label": "Claude Code",
+   "jobs": 8,
+   "share": 10
+  },
+  {
+   "label": "RAG",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "HubSpot",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "Make",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "n8n",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "OpenAI",
+   "jobs": 7,
+   "share": 9
+  }
+ ],
+ "states": [
+  {
+   "label": "CA",
+   "jobs": 28,
+   "share": 35
+  },
+  {
+   "label": "NY",
+   "jobs": 18,
+   "share": 23
+  },
+  {
+   "label": "DC",
+   "jobs": 3,
+   "share": 4
+  },
+  {
+   "label": "TX",
+   "jobs": 3,
+   "share": 4
+  },
+  {
+   "label": "IL",
+   "jobs": 3,
+   "share": 4
+  },
+  {
+   "label": "WA",
+   "jobs": 2,
+   "share": 3
+  },
+  {
+   "label": "PA",
+   "jobs": 1,
+   "share": 1
+  },
+  {
+   "label": "KY",
+   "jobs": 1,
+   "share": 1
+  },
+  {
+   "label": "CO",
+   "jobs": 1,
+   "share": 1
+  },
+  {
+   "label": "NJ",
+   "jobs": 1,
+   "share": 1
+  }
+ ],
+ "no_state": 18,
+ "title_words": [
+  {
+   "label": "\"AI Operations\" or \"AI Ops\"",
+   "jobs": 21,
+   "share": 27
+  },
+  {
+   "label": "Agent or agentic",
+   "jobs": 9,
+   "share": 11
+  },
+  {
+   "label": "Automation",
+   "jobs": 10,
+   "share": 13
+  },
+  {
+   "label": "Deployment / forward deployed",
+   "jobs": 7,
+   "share": 9
+  },
+  {
+   "label": "Enablement",
+   "jobs": 6,
+   "share": 8
+  }
+ ],
+ "top_companies": [
+  {
+   "label": "SpaceX",
+   "jobs": 6
+  },
+  {
+   "label": "Fictiv",
+   "jobs": 4
+  },
+  {
+   "label": "Valerie Health",
+   "jobs": 3
+  },
+  {
+   "label": "Chime",
+   "jobs": 3
+  },
+  {
+   "label": "Writer",
+   "jobs": 3
+  },
+  {
+   "label": "Faraday Future",
+   "jobs": 2
+  },
+  {
+   "label": "Orbital",
+   "jobs": 2
+  },
+  {
+   "label": "Shield AI",
+   "jobs": 2
+  },
+  {
+   "label": "Snowflake",
+   "jobs": 2
+  },
+  {
+   "label": "OpenAI",
+   "jobs": 2
+  }
+ ],
+ "pay_transparency": {
+  "jobs": 56,
+  "with_salary": 51,
+  "other_jobs": 23,
+  "other_with_salary": 16
+ },
+ "enterprise_ats_share": null,
+ "restated": "Re-stated Dec 19 after scope review: operations track only (79 jobs, was 123); engineers who build agents are counted on their own page.",
+ "excluded_from_pay": {
+  "hourly": 1,
+  "non_usd": 0
+ }
+}
