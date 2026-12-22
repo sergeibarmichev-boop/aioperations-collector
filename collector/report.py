@@ -72,10 +72,12 @@ def pipeline_health(conn):
         print("  " + " | ".join(str(x) for x in row))
     try:
         rows = conn.execute("""select day, kind, at from pipeline_events where at > now() - interval '7 days'
-                               order by at""").fetchall()
+                               and kind <> 'db_backup' order by at""").fetchall()
+        backup = conn.execute("select max(at) from pipeline_events where kind = 'db_backup'").fetchone()[0]
     except Exception:   # sql/012 not applied yet
         conn.rollback()
         return
+    print("last tested database copy stored:", f"{backup:%Y-%m-%d %H:%M} UTC" if backup else "none")
     print("watchdog events, last 7 days:", "none" if not rows else "")
     for day, kind, at in rows:
         print(f"  {day} {kind} (at {at:%Y-%m-%d %H:%M} UTC)")

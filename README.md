@@ -11,6 +11,7 @@ This repository holds code only. The dataset lives in a private database, and no
 - `archival.yml`: Sundays, backfills past postings from the Common Crawl index.
 - `commoncrawl.yml` and `names.yml`: monthly board discovery and company names.
 - `report.yml`: Monday dataset report. `weekly-email.yml`: Friday email.
+- `backup.yml`: daily full copy of the database, restore-tested, stored in the private data repo. To get data back, see `docs/RESTORE.md`.
 - `migrate.yml`: applies one SQL file by hand.
 
 ## Settings
