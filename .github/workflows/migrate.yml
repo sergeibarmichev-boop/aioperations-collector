@@ -1,0 +1,27 @@
+name: db-migrate
+
+# Applies one SQL file from sql/ to the database. Run by hand with the file name.
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "SQL file to apply, e.g. sql/002_more_ats.sql"
+        required: true
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          FILE: ${{ inputs.file }}
+        run: python -m collector.migrate "$FILE"

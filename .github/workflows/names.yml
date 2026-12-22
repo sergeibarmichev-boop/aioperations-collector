@@ -1,0 +1,32 @@
+name: company-names
+
+# Replaces raw ATS slugs with real company names (and careers domains) for boards found by discovery.
+# Runs after each Common Crawl pass (see commoncrawl.yml) and by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Extra arguments, e.g. --limit 40 --debug"
+        required: false
+        default: ""
+  workflow_run:
+    workflows: ["commoncrawl-discovery", "seed-companies"]
+    types: [completed]
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          PYTHONUNBUFFERED: "1"
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: python -m collector.names ${{ inputs.args }}

@@ -1,0 +1,60 @@
+from collector import rules
+
+
+def test_prefilter_hits():
+    for t in ["AI Operations Specialist", "Head of AI Operations", "AI Ops Analyst", "Agent Operator",
+              "AI Agent Operations Lead", "Agentic Workflow Specialist", "AI Automation Specialist",
+              "Operations Manager, AI Agents"]:
+        assert rules.prefilter(t), t
+
+
+def test_prefilter_misses():
+    for t in ["MLOps Engineer", "Software Engineer", "Account Executive", "Machine Learning Engineer",
+              "Data Center Operations Technician", "Sales Operations Manager",
+              # found out of scope in the Dec 19, 2026 review
+              "Staff Security Engineer, Agentic", "Group Product Manager, DevAI & Agentic Workflows",
+              "Learning Experience Designer, Agentic Content", "Insurance Operations Specialist (Former Agent)",
+              "Operations Manager, Call Center Agents", "Software Engineer - Python, Agentic Systems, Quantitative Trading"]:
+        assert rules.prefilter(t) is None, t
+
+
+def test_prefilter_tracks():
+    # operator side
+    for t in ["Agentic Operator, Growth Marketing", "Agentic Transformation Manager", "Agentic Workflow Builder, Claims"]:
+        assert rules.prefilter(t) in ("agentic_ops", "ops_of_ai", "ai_then_ops"), t
+    # engineering side still enters the dataset (own track)
+    for t in ["Agentic AI Engineer", "Forward Deployed Engineer, Agentic Platform", "Staff Software Engineer, Agentic Applications"]:
+        assert rules.prefilter(t) == "agentic_eng", t
+
+
+def test_location():
+    l = rules.parse_location("San Francisco, CA")
+    assert l["state"] == "CA" and l["us_eligible"] and l["pay_transparency_state"]
+    assert rules.parse_location("Remote - US")["us_eligible"] is True
+    assert rules.parse_location("Remote - US")["remote"] == "remote"
+    assert rules.parse_location("London, UK")["us_eligible"] is False
+    assert rules.parse_location("New York, New York")["state"] == "NY"
+
+
+def test_salary():
+    s = rules.parse_salary("The base pay range is $120,000 - $160,000 USD per year.")
+    assert s["salary_min"] == 120000 and s["salary_max"] == 160000 and s["salary_period"] == "year"
+    h = rules.parse_salary("Pay: $25 - $32 per hour")
+    assert h["salary_period"] == "hour"
+    k = rules.parse_salary("$90K–$120K")
+    assert k["salary_max"] == 120000
+    assert rules.parse_salary("We raised $5 - $10 million") is None
+
+
+def test_tools():
+    t = rules.find_tools("Experience with n8n, Zapier and OpenAI APIs; Python and SQL; Salesforce Agentforce")
+    assert {"n8n", "Zapier", "OpenAI", "Python", "SQL", "Salesforce Agentforce"} <= set(t)
+
+
+def test_foreign_region_codes_are_not_us_states():
+    from collector import rules
+    for args in [("Utrecht", None, "UT"), ("Utrecht", "NL", "UT"), ("Madrid", "Spain", "MD"), ("Madrid, MD, Spain",)]:
+        d = rules.parse_location(*args)
+        assert d["us_eligible"] is False and d["state"] is None, args
+    for loc in ["Salt Lake City, UT", "London, KY", "Paris, TX", "Remote - US"]:
+        assert rules.parse_location(loc)["us_eligible"] is True, loc

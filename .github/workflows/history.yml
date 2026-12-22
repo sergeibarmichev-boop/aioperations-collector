@@ -1,0 +1,33 @@
+name: history
+
+# Freezes the day's numbers (daily_stats) and rebuilds the public trends feed (site_stats) for
+# aioperations.io/trends/. Runs inside nightly-collector after each run; this file is for running it by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Day to (re)compute, YYYY-MM-DD (default: today UTC)"
+        required: false
+
+concurrency:
+  group: history
+  cancel-in-progress: false
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          DAY: ${{ inputs.date }}
+        run: |
+          if [ -n "$DAY" ]; then python -m collector.history --date "$DAY" --print; else python -m collector.history --print; fi

@@ -1,0 +1,97 @@
+name: nightly-collector
+
+on:
+  schedule:
+    - cron: "17 7 * * *"   # 07:17 UTC = 2:17 AM Eastern, every day
+  workflow_dispatch:
+    inputs:
+      limit_companies:
+        description: "Only fetch the first N companies (test run)"
+        required: false
+      no_classify:
+        description: "Skip Claude classification (true/false)"
+        required: false
+        default: "false"
+      all_boards:
+        description: "Also read quiet boards that are not due tonight (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read     # the raw archive goes to the private data repo with ARCHIVE_TOKEN (collector/archive.py)
+  actions: read
+
+concurrency:
+  group: collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120  # target is under 30 (Dec 20 work order); lower to 60 once quiet Workday boards go weekly (from Dec 27)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run collector
+        env:
+          PYTHONUNBUFFERED: "1"
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLASSIFIER_MODEL: ${{ vars.CLASSIFIER_MODEL || 'claude-sonnet-5-5' }}
+          CLASSIFIER_MONTHLY_CAP_USD: ${{ vars.CLASSIFIER_MONTHLY_CAP_USD || '15' }}
+          ARCHIVE: ${{ inputs.limit_companies == '' && 'github' || 'off' }}   # test runs are not archived
+          ARCHIVE_REPO: ${{ vars.ARCHIVE_REPO }}
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          ARGS=""
+          if [ -n "${{ inputs.limit_companies }}" ]; then ARGS="$ARGS --limit-companies ${{ inputs.limit_companies }}"; fi
+          if [ "${{ inputs.no_classify }}" = "true" ]; then ARGS="$ARGS --no-classify"; fi
+          if [ "${{ inputs.all_boards }}" = "true" ]; then ARGS="$ARGS --all-boards"; fi
+          # a late scheduled run skips itself if the watchdog already collected today
+          if [ "${{ github.event_name }}" = "schedule" ]; then ARGS="$ARGS --once-per-day"; fi
+          python -m collector.run $ARGS
+      - name: Freeze today's numbers and rebuild the trends feed
+        if: success() && inputs.limit_companies == ''
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: python -m collector.history
+      - name: Profile new employers (vendor vs adopter, industry)
+        if: success() && inputs.limit_companies == ''
+        continue-on-error: true   # a profiling problem never marks the night's collection as failed
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLASSIFIER_MODEL: ${{ vars.CLASSIFIER_MODEL || 'claude-sonnet-5-5' }}
+          CLASSIFIER_MONTHLY_CAP_USD: ${{ vars.CLASSIFIER_MONTHLY_CAP_USD || '15' }}
+        run: |
+          if python -c "import psycopg,sys; from collector import db; c=psycopg.connect(db.dsn()); sys.exit(0 if c.execute(\"select to_regclass('public.company_profiles')\").fetchone()[0] else 1)"; then
+            python -m collector.company_kind --limit 400
+          else
+            echo "sql/013_company_profiles.sql not applied yet; skipping"
+          fi
+      - name: Read requirements of new postings (experience, degree, tools, first hire)
+        if: success() && inputs.limit_companies == ''
+        continue-on-error: true
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLASSIFIER_MODEL: ${{ vars.CLASSIFIER_MODEL || 'claude-sonnet-5-5' }}
+          CLASSIFIER_MONTHLY_CAP_USD: ${{ vars.CLASSIFIER_MONTHLY_CAP_USD || '15' }}
+        run: |
+          if python -c "import psycopg,sys; from collector import db; c=psycopg.connect(db.dsn()); sys.exit(0 if c.execute(\"select to_regclass('public.job_requirements')\").fetchone()[0] else 1)"; then
+            python -m collector.requirements --limit 150
+          else
+            echo "sql/014_job_requirements.sql not applied yet; skipping"
+          fi

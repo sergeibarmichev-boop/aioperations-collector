@@ -1,0 +1,49 @@
+name: weekly-email
+
+# Fridays: build the issue, save it as a draft at Brevo and mail one test copy for approval.
+# Nothing reaches subscribers until this is run by hand with step = send.
+on:
+  schedule:
+    - cron: "10 11 * * 5"   # Fridays 6:10 AM Eastern
+  workflow_dispatch:
+    inputs:
+      step:
+        description: "draft, send or stats"
+        required: true
+        default: "draft"
+      date:
+        description: "Issue date YYYY-MM-DD (empty = this Friday)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-email
+  cancel-in-progress: false
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+      SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      EMAIL_TEST_TO: ${{ secrets.EMAIL_TEST_TO }}
+      EMAIL_POSTAL_ADDRESS: ${{ secrets.EMAIL_POSTAL_ADDRESS }}
+      STEP: ${{ inputs.step || 'draft' }}
+      ISSUE_DATE: ${{ inputs.date }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Opens, clicks and unsubscribes of past issues
+        if: github.event_name == 'schedule'
+        run: python -m collector.send_weekly stats
+      - run: python -m collector.send_weekly "$STEP" ${ISSUE_DATE:+--date "$ISSUE_DATE"}

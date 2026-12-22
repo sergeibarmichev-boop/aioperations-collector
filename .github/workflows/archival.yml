@@ -1,0 +1,35 @@
+name: archival-backfill
+
+# Work order C7: AI operations job titles from Common Crawl's index of Workday / SmartRecruiters job URLs,
+# 2023 onward (collector/archival.py). Resumable; a few crawls per run to keep Actions minutes low.
+on:
+  schedule:
+    - cron: "40 10 * * 0"   # Sundays (once a week keeps all workflows inside 2,000 free minutes a month)
+  workflow_dispatch:
+    inputs:
+      crawls:
+        description: "crawl+ATS pairs to process"
+        required: false
+        default: "4"
+
+concurrency:
+  group: archival
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          PYTHONUNBUFFERED: "1"
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: python -m collector.archival --crawls ${{ inputs.crawls || '4' }} --max-minutes 38
