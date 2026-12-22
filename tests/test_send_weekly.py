@@ -183,5 +183,6 @@ def test_last_week_comes_from_the_nightly_snapshots(conn):
         conn.execute("insert into job_snapshots (job_id, seen_at) values (%s, %s)", (jid, seen))
     add_job("Ops A", "manager", "2026-12-17")        # the night of the 18th was missed: the 17th counts
     add_job("Eng B", "agentic_engineer", "2026-12-17")
-    add_job("Ops C", "analyst", "2026-12-12")        # too long ago
+    add_job("Ops C", "analyst", "2026-12-12")        # closed before that night
+    conn.execute("update jobs set closed_at = '2026-12-14' where ats_job_id = 'Ops C'")
     assert [j["t"] for j in weekly_email.load_last_week(conn, DAY)] == ["Ops A"]
