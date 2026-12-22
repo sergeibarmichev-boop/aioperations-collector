@@ -64,7 +64,7 @@ def main():
                         found[(kind, m.group(1).lower())] = it.get("title") or ""
             conn.commit()
 
-        known = {(a, s) for a, s in conn.execute("select ats_type, ats_slug from companies").fetchall()}
+        known = {(a, s.lower()) for a, s in conn.execute("select ats_type, ats_slug from companies").fetchall()}
         new = [k for k in found if k not in known]
         session = requests.Session()
         added = 0

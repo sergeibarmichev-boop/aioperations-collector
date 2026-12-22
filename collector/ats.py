@@ -211,6 +211,22 @@ def fetch_lever(slug: str, session: requests.Session, etag: str | None = None) -
     return out
 
 
+def ashby_pay(comp: dict | None) -> dict | None:
+    """Base pay from an Ashby compensation block. The summary shows the first tier only (Cohere, Dec 22, 2026: CA$ on a
+    San Francisco job that also has US tiers), so when it is not in US dollars the first US dollar tier is used."""
+    comp = comp or {}
+    pay = [x for x in comp.get("summaryComponents") or [] if x.get("compensationType") == "Salary"]
+    if pay and (pay[0].get("currencyCode") or "USD") != "USD":
+        us = [x for t in comp.get("compensationTiers") or [] for x in t.get("components") or []
+              if x.get("compensationType") == "Salary" and x.get("currencyCode") == "USD"]
+        pay = us or pay
+    if not pay:
+        return None
+    x = pay[0]
+    return {"salary_min": x.get("minValue"), "salary_max": x.get("maxValue"), "salary_currency": x.get("currencyCode"),
+            "salary_period": {"1 YEAR": "year", "1 HOUR": "hour", "1 MONTH": "month"}.get(x.get("interval"), x.get("interval"))}
+
+
 def fetch_ashby(slug: str, session: requests.Session, etag: str | None = None) -> list[Posting]:
     data = _get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true", session, etag=etag)
     out = []
@@ -218,13 +234,7 @@ def fetch_ashby(slug: str, session: requests.Session, etag: str | None = None) -
         if j.get("isListed") is False:
             continue
         addr = ((j.get("address") or {}).get("postalAddress") or {})
-        smin = smax = cur = per = None
-        for comp in ((j.get("compensation") or {}).get("summaryComponents") or []):
-            if comp.get("compensationType") == "Salary":
-                smin, smax = comp.get("minValue"), comp.get("maxValue")
-                cur = comp.get("currencyCode")
-                per = {"1 YEAR": "year", "1 HOUR": "hour", "1 MONTH": "month"}.get(comp.get("interval"), comp.get("interval"))
-                break
+        pay = ashby_pay(j.get("compensation")) or {}
         wp = j.get("workplaceType") or ("Remote" if j.get("isRemote") else None)
         out.append(Posting(
             ats_job_id=str(j.get("id") or j.get("jobUrl")),
@@ -238,7 +248,8 @@ def fetch_ashby(slug: str, session: requests.Session, etag: str | None = None) -
             country=addr.get("addressCountry"),
             region=addr.get("addressRegion"),
             city=addr.get("addressLocality"),
-            salary_min=smin, salary_max=smax, salary_currency=cur, salary_period=per,
+            salary_min=pay.get("salary_min"), salary_max=pay.get("salary_max"),
+            salary_currency=pay.get("salary_currency"), salary_period=pay.get("salary_period"),
             raw={k: j.get(k) for k in ("id", "title", "jobUrl", "location", "secondaryLocations",
                                        "isRemote", "workplaceType", "employmentType", "publishedAt",
                                        "address", "compensation")},

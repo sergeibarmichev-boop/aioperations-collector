@@ -48,6 +48,14 @@ def clean(name: str | None) -> str | None:
     return name[:120]
 
 
+def drop_entity_number(name: str | None, slug: str) -> str | None:
+    """Workday employers often name the legal entity: "9107 Verizon Corp Rsrcs Group" -> "Verizon Corp Rsrcs Group".
+    A number that belongs to the company ("2020 Companies", tenant 2020companies) stays."""
+    if not name or slug[:1].isdigit():
+        return name
+    return re.sub(r"^\s*\d[\d-]*\s+(?:-\s+)?(?=\S)", "", name)
+
+
 def own_domain(url: str | None) -> str | None:
     host = (urlparse(url or "").hostname or "").lower()
     if not host or any(host.endswith(h) for h in ATS_HOSTS):
@@ -90,7 +98,7 @@ def workday_name(slug: str, s: requests.Session) -> str | None:
             d = get(s, f"{api}{posts[0]['externalPath']}")
             if d.status_code == 200:
                 org = (d.json().get("hiringOrganization") or {}).get("name")
-                name = clean(LEGAL_RX.sub("", org or ""))
+                name = clean(LEGAL_RX.sub("", drop_entity_number(org, slug) or ""))
                 if name:
                     return name
     elif DEBUG:

@@ -1,0 +1,35 @@
+name: recheck
+
+# Applies today's reading rules (arrangement, pay by place, city names) to the postings already stored.
+# Prints every change; writes only when "apply" is true. Run by hand after a rule in collector/rules.py is corrected.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write the corrections (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collector      # never while a nightly run is writing jobs
+  cancel-in-progress: false
+
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REF: ${{ vars.SUPABASE_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: python -m collector.recheck ${{ inputs.apply == 'true' && '--apply' || '' }}
