@@ -97,6 +97,9 @@ def sync_subscribers(conn, brevo: Brevo, list_id: int) -> int:
     return len(rows)
 
 
+ADDRESS_MISSING = "[mailing address to be added before sending]"
+
+
 def finish_html(body: str, address: str) -> str:
     """Put Brevo's unsubscribe link and the postal address where weekly_email.build left its marker."""
     marker = "{{unsubscribe}}"
@@ -120,7 +123,8 @@ def draft(conn, brevo: Brevo, day: date, poll_key: str) -> None:
     check_fresh(feed["exported_at"])
     first = conn.execute("select not exists (select 1 from email_issues where status = 'sent')").fetchone()[0]
     body, meta = weekly_email.build(day, poll_key, feed, weekly_email.load_last_week(conn, day), first)
-    body = finish_html(body, env("EMAIL_POSTAL_ADDRESS"))
+    # Without an address the test copy can still be looked at; send() refuses to mail it to subscribers.
+    body = finish_html(body, os.environ.get("EMAIL_POSTAL_ADDRESS") or ADDRESS_MISSING)
     list_id = brevo.list_id()
     print("unsubscribed since last time:", sync_unsubscribes(conn, brevo, list_id))
     print("new subscribers copied:", sync_subscribers(conn, brevo, list_id))
@@ -144,6 +148,9 @@ def draft(conn, brevo: Brevo, day: date, poll_key: str) -> None:
 
 
 def send(conn, brevo: Brevo, day: date) -> None:
+    if conn.execute("select 1 from email_issues where issue_date = %s and position(%s in html) > 0",
+                    (day, ADDRESS_MISSING)).fetchone():
+        raise SystemExit("This issue has no mailing address in the footer. Add EMAIL_POSTAL_ADDRESS and run draft again.")
     list_id = brevo.list_id()
     sync_unsubscribes(conn, brevo, list_id)
     sync_subscribers(conn, brevo, list_id)

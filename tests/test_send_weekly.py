@@ -134,6 +134,21 @@ def test_no_send_without_draft_or_subscribers(conn):
     assert not b.sent()
 
 
+def test_no_address_means_test_copy_only(conn, monkeypatch):
+    add(conn, "a@example.com")
+    b = FakeBrevo()
+    monkeypatch.setenv("EMAIL_POSTAL_ADDRESS", "")   # how a missing secret looks in a workflow
+    sw.draft(conn, b, DAY, "first_ai_tool")
+    assert b.calls[-1][1].endswith("/sendTest")
+    with pytest.raises(SystemExit):
+        sw.send(conn, b, DAY)
+    assert not b.sent()
+    monkeypatch.setenv("EMAIL_POSTAL_ADDRESS", "1 Main St")
+    sw.draft(conn, b, DAY, "first_ai_tool")
+    sw.send(conn, b, DAY)
+    assert len(b.sent()) == 1
+
+
 def test_unsubscribe_comes_back_to_the_dataset(conn):
     add(conn, "a@example.com", "b@example.com")
     b = FakeBrevo(blacklisted=["b@example.com"])
