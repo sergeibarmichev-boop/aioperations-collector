@@ -242,7 +242,7 @@ IN_CORE = f"""exists (select 1 from jobs c where c.company_id = n.company_id and
 
 
 def _annual_mid(j: dict) -> float | None:
-    from .history import annual_mid                  # one salary rule for the whole project
+    from .counting import annual_mid                  # one salary rule for the whole project
     return annual_mid(j)
 
 
