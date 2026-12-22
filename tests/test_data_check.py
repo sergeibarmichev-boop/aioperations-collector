@@ -60,6 +60,7 @@ def test_names_and_cities():
     assert names.drop_entity_number("2020 Companies", "2020companies|wd1|x") == "2020 Companies"
     assert rules.clean_city("Sf") == "San Francisco"
     assert rules.clean_city("New York City") == "New York"
+    assert rules.clean_city("Pari") == "New York"      # employer typo (Omnea)
 
 
 def test_investor_is_not_a_tool():
