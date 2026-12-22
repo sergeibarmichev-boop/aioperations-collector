@@ -15,7 +15,7 @@ import statistics
 from collections import Counter
 from datetime import date, datetime, timezone
 
-from . import counting, scope
+from . import counting, rules, scope
 from .nearby import RULES_VERSION, day_jobs, employer, freeze_day
 
 GROUPS = ("forward_deployed",)          # groups that have pages on the site
@@ -58,24 +58,43 @@ def _day(v) -> date | None:
     return v.date() if isinstance(v, datetime) else v
 
 
-CITY = {"nyc": "New York", "new york city": "New York", "sf": "San Francisco", "washington dc": "Washington",
-        "washington d.c.": "Washington", "washington d.c": "Washington"}
-NOT_CITY = {"united states", "usa", "massachusetts", "connecticut"}      # a feed's "city" field sometimes holds the state
+CITY = {"nyc": "New York", "new york city": "New York", "sf": "San Francisco", "san francsisco": "San Francisco",
+        "seatle": "Seattle", "washington dc": "Washington", "washington d.c.": "Washington", "washington d.c": "Washington"}
+_NOT_CITY = re.compile(r"\d|\b(?:anywhere|united states|usa|headquarters|office|district of columbia)\b", re.I)
+_STATE_NAME = {v: k for k, v in rules.NAME_TO_CODE.items()}
 
 
 def city(name: str | None) -> str | None:
     """One spelling per city: feeds write "NYC", "new york" and "Hybrid - New York" for the same place."""
     n = re.sub(r"^(?:hybrid|remote|on-?site)\s*[-–:]\s*", "", (name or "").strip(), flags=re.I)
-    if not n or n.lower() in NOT_CITY:
+    n = re.split(r"\s+[/–-]\s+", n)[0].strip()
+    if not n or _NOT_CITY.search(n):
         return None
     return CITY.get(n.lower(), n.title() if n.islower() else n)
 
 
+def place(j: dict) -> tuple[str | None, str | None]:
+    """(city, state) as they belong together. In "Chicago, Illinois; San Francisco, CA" the parser takes the first city
+    and the first two-letter state, so the state written next to the city, or the city's own state, goes first."""
+    name, st, raw = city(j["city"]), j["state"], j["location_raw"] or ""
+    if name:
+        m = re.search(re.escape(name) + r",\s*(" + "|".join([*rules.STATES, *map(re.escape, rules.NAME_TO_CODE)]) + r")\b", raw, re.I)
+        own = m and (m.group(1).upper() if len(m.group(1)) == 2 else rules.NAME_TO_CODE[m.group(1).lower()])
+        home = rules.CITY_TO_STATE.get(name.lower())
+        if own and home and m.group(1).lower() in ("new york", "washington"):
+            own = None                                           # "San Francisco, New York" lists two cities
+        st = own or home or st
+        if name.lower() == _STATE_NAME.get(st) and name not in ("New York", "Washington"):
+            name = None                                          # "Virginia, United States" is a state
+    return name, st
+
+
 def job_row(j: dict) -> dict:
+    town, st = place(j)
     out = {
         "t": j["title"].strip(), "c": employer(j), "u": j["source_url"], "lv": level(j["title"]),
-        "city": city(j["city"]), "st": j["state"], "rm": j["remote"], "loc": j["location_raw"],
-        "smin": _num(j["salary_min"]), "smax": _num(j["salary_max"]), "sp": j["salary_period"], "cur": j["salary_currency"],
+        "city": town, "st": st, "rm": j["remote"], "loc": j["location_raw"],
+        "smin": _num(j["salary_min"]), "smax": _num(j["salary_max"]), "sp": j["salary_period"], "cur": None if j["salary_currency"] == "USD" else j["salary_currency"],
         "posted": (d := _day(j["posted_at"])) and d.isoformat(), "rk": scope.role_key(employer(j), None, j["title"]),
     }
     if out["city"] or out["st"]:
@@ -113,7 +132,7 @@ def snapshot(us: list[dict], d: date) -> dict:
             "median_pay": round(statistics.median(mids)) if mids else None, "with_salary": len(mids),
         },
         "asks": asks(us, _ASKS), "terms": asks(us, _TERMS), "ages": ages(us, d),
-        "states": dict(Counter(j["state"] for j in us if j["state"]).most_common()), "jobs": jobs,
+        "states": dict(Counter(r["st"] for r in jobs if "st" in r).most_common()), "jobs": jobs,
     }
 
 

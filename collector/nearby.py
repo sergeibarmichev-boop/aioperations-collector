@@ -254,7 +254,10 @@ def _annual_mid(j: dict) -> float | None:
 def employer(j: dict) -> str:
     """Company name. A company's second board made for LinkedIn ("SingleStore-LinkedIn") is the same company."""
     from .counting import display_name
-    return re.sub(r"[\s\-]+linkedin$", "", display_name(j.get("company_name"), j.get("ats_slug")), flags=re.I)
+    name = re.sub(r"[\s\-]+linkedin$", "", display_name(j.get("company_name"), j.get("ats_slug")), flags=re.I)
+    if "|" in (j.get("ats_slug") or ""):         # Workday names can carry a payroll code: "100 Salesforce"
+        name = re.sub(r"^\d+\s+", "", name)
+    return name
 
 
 def one_per_posting(jobs: list[dict]) -> list[dict]:

@@ -59,3 +59,21 @@ def test_a_board_tracked_twice_counts_once():
     rows = [{"company_id": c, "ats_type": "ashby", "ats_slug": s, "ats_job_id": i} for c, s, i in
             [(9, "acme", "1"), (2, "Acme", "1"), (2, "Acme", "2"), (3, "beta", "1")]]
     assert sorted((r["company_id"], r["ats_job_id"]) for r in nearby.one_per_posting(rows)) == [(2, "1"), (2, "2"), (3, "1")]
+
+
+@pytest.mark.parametrize("c,st,raw,want", [
+    ("Chicago", "CA", "Chicago, Illinois; New York, New York; San Francisco, California", ("Chicago", "IL")),
+    ("Miami", "MA", "Miami, Florida, United States; Needham, MA, United States", ("Miami", "FL")),
+    ("Arlington", "CA", "Arlington, Virginia; San Francisco, CA", ("Arlington", "VA")),
+    ("San Francisco", "NY", "San Francisco, New York", ("San Francisco", "CA")),
+    ("Arlington", "TX", "Arlington, TX", ("Arlington", "TX")),
+    ("Virginia", "VA", "Virginia, United States", (None, "VA")), ("New York City", "NY", "New York City", ("New York", "NY")),
+    ("Washington", "DC", "Washington, D.C.", ("Washington", "DC")), ("Vancouver", "WA", "Vancouver, Washington", ("Vancouver", "WA")),
+    ("Anywhere in the US", "DC", "Anywhere in the US, Washington, DC", (None, "DC")), (None, None, "Remote", (None, None))])
+def test_city_and_state_belong_together(c, st, raw, want):
+    assert nf.place({"city": c, "state": st, "location_raw": raw}) == want
+
+
+def test_workday_payroll_code_is_not_part_of_the_name():
+    assert nearby.employer({"company_name": "100 Salesforce", "ats_slug": "salesforce|wd12|x"}) == "Salesforce"
+    assert nearby.employer({"company_name": "100 Thieves", "ats_slug": "100thieves"}) == "100 Thieves"
