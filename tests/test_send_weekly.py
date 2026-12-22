@@ -134,6 +134,32 @@ def test_no_send_without_draft_or_subscribers(conn):
     assert not b.sent()
 
 
+def test_no_address_means_test_copy_only(conn, monkeypatch):
+    add(conn, "a@example.com")
+    b = FakeBrevo()
+    monkeypatch.setenv("EMAIL_POSTAL_ADDRESS", "")   # how a missing secret looks in a workflow
+    sw.draft(conn, b, DAY, "first_ai_tool")
+    assert b.calls[-1][1].endswith("/sendTest")
+    with pytest.raises(SystemExit):
+        sw.send(conn, b, DAY)
+    assert not b.sent()
+    monkeypatch.setenv("EMAIL_POSTAL_ADDRESS", "1 Main St")
+    sw.draft(conn, b, DAY, "first_ai_tool")
+    sw.send(conn, b, DAY)
+    assert len(b.sent()) == 1
+
+
+def test_draft_with_no_subscribers_gets_its_recipients_at_send(conn):
+    b = FakeBrevo()
+    sw.draft(conn, b, DAY, "first_ai_tool")
+    made = [c for c in b.calls if c[:2] == ("POST", "/emailCampaigns")]
+    assert "recipients" not in made[0][2]["json"]     # Brevo answers 400 for an empty list
+    add(conn, "a@example.com")
+    sw.send(conn, b, DAY)
+    assert b.calls[-2][:2] == ("PUT", "/emailCampaigns/99") and b.calls[-2][2]["json"]["recipients"] == {"listIds": [7]}
+    assert len(b.sent()) == 1
+
+
 def test_unsubscribe_comes_back_to_the_dataset(conn):
     add(conn, "a@example.com", "b@example.com")
     b = FakeBrevo(blacklisted=["b@example.com"])
@@ -168,5 +194,6 @@ def test_last_week_comes_from_the_nightly_snapshots(conn):
         conn.execute("insert into job_snapshots (job_id, seen_at) values (%s, %s)", (jid, seen))
     add_job("Ops A", "manager", "2026-12-17")        # the night of the 18th was missed: the 17th counts
     add_job("Eng B", "agentic_engineer", "2026-12-17")
-    add_job("Ops C", "analyst", "2026-12-12")        # too long ago
+    add_job("Ops C", "analyst", "2026-12-12")        # closed before that night
+    conn.execute("update jobs set closed_at = '2026-12-14' where ats_job_id = 'Ops C'")
     assert [j["t"] for j in weekly_email.load_last_week(conn, DAY)] == ["Ops A"]

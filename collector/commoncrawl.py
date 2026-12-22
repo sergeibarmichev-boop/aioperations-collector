@@ -193,8 +193,13 @@ def main():
         dsn = db.dsn()
         import psycopg
         with psycopg.connect(dsn) as conn:
-            known = {(a, s) for a, s in conn.execute("select ats_type, ats_slug from companies")}
-    todo = sorted(candidates - known)
+            known = {(a, s.lower()) for a, s in conn.execute("select ats_type, ats_slug from companies")}
+    # Board names are not case sensitive: "Careers" and "careers" are one board (229 were tracked twice until Dec 22).
+    fresh: dict[tuple[str, str], str] = {}
+    for kind, slug in sorted(candidates):
+        if (kind, slug.lower()) not in known:
+            fresh.setdefault((kind, slug.lower()), slug)
+    todo = [(kind, slug) for (kind, _), slug in fresh.items()]
     print(f"{len(todo)} not yet tracked; checking live feeds")
 
     # Save live boards as they are found (every 200 checks), so a timeout never loses a whole run.
@@ -211,7 +216,7 @@ def main():
             if r["live"]:
                 saver.execute("""insert into companies (name, ats_type, ats_slug, source)
                                  values (%s, %s, %s, %s)
-                                 on conflict (ats_type, ats_slug) do update set active = true""",
+                                 on conflict do nothing""",
                               (r["ats_slug"], r["ats_type"], r["ats_slug"], f"commoncrawl_{index}"))
 
     with ThreadPoolExecutor(max_workers=32) as ex:

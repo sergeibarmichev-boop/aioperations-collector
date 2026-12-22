@@ -11,7 +11,9 @@ This repository holds code only. The dataset lives in a private database, and no
 - `archival.yml`: Sundays, backfills past postings from the Common Crawl index.
 - `commoncrawl.yml` and `names.yml`: monthly board discovery and company names.
 - `report.yml`: Monday dataset report. `weekly-email.yml`: Friday email.
+- `backup.yml`: daily full copy of the database, restore-tested, stored in the private data repo. To get data back, see `docs/RESTORE.md`.
 - `migrate.yml`: applies one SQL file by hand.
+- `recheck.yml`: reads the stored postings again after a reading rule was corrected (prints every change; writes with `apply`).
 
 ## Settings
 Secrets: `SUPABASE_DB_PASSWORD`, `ANTHROPIC_API_KEY` (optional: `ARCHIVE_TOKEN`, `WP_APP_PASSWORD`, `BREVO_API_KEY`, `EMAIL_TEST_TO`, `EMAIL_POSTAL_ADDRESS`).

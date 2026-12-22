@@ -32,6 +32,7 @@ from psycopg.types.json import Jsonb
 from . import ats, db, nearby, rules, spend
 from .archive import Archive
 from .classify import MODEL, MONTHLY_CAP_USD, VERSION, ClassifyError, classify, cost_usd
+from .edits import is_edit, norm
 
 CLOSE_AFTER_MISSES = 3
 # Wider than our scope on purpose: a context series of how many job titles name AI at all.
@@ -42,16 +43,6 @@ TRACKED_FIELDS = ("title", "location_raw", "salary_min", "salary_max", "salary_p
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def norm(v):
-    """Comparable string form: 120000, 120000.0 and Decimal('120000') are the same value."""
-    if v is None or v == "":
-        return None
-    try:
-        return f"{float(v):g}"
-    except (TypeError, ValueError):
-        return str(v).strip()
 
 
 def sha(s: str) -> str:
@@ -66,13 +57,13 @@ def posting_fields(p: ats.Posting) -> dict:
         sal = {"salary_min": p.salary_min, "salary_max": p.salary_max,
                "salary_currency": p.salary_currency or "USD", "salary_period": p.salary_period}
     else:
-        parsed = rules.parse_salary(p.description)
+        parsed = rules.parse_salary(p.description, p.city or loc["city"], loc["state"])
         if parsed:
             sal_source, sal = "parsed", parsed
     return {
         "title": p.title, "source_url": p.source_url, "location_raw": p.location_raw,
-        "city": p.city or loc["city"], "state": loc["state"], "country": loc["country"],
-        "remote": loc["remote"], "us_eligible": loc["us_eligible"],
+        "city": rules.clean_city(p.city) or loc["city"], "state": loc["state"], "country": loc["country"],
+        "remote": loc["remote"] or rules.work_arrangement(p.title, p.description), "us_eligible": loc["us_eligible"],
         "pay_transparency_state": loc["pay_transparency_state"],
         "employment_type": (p.employment_type or None),
         "salary_min": sal.get("salary_min"), "salary_max": sal.get("salary_max"),
@@ -290,7 +281,10 @@ def run(args) -> int:
             stats["companies_ok"] += 1
             cur.execute("update companies set last_fetch_ok = now(), fetch_failures = 0, last_seen = now() where id = %s", (cid,))
             on_board = postings                            # everything read, for the nearby titles below
-            postings = [p for p in postings or [] if not p.nearby_only]
+            # Jobs of ours on this board, whatever their title says today: an employer that renames a job has not closed it.
+            cur.execute("select ats_job_id from jobs where company_id = %s and closed_at is null", (cid,))
+            ours = {r[0] for r in cur.fetchall()}
+            postings = [p for p in postings or [] if not p.nearby_only or p.ats_job_id in ours]
             if has_etag:
                 cur.execute("update companies set feed_etag = %s where id = %s", (etag, cid))
 
@@ -320,10 +314,12 @@ def run(args) -> int:
             else:
                 seen_ids = []
 
+            done_jobs: set[str] = set()
             for p in postings:
-                hit = rules.prefilter(p.title)
-                if not hit:
+                hit = rules.prefilter(p.title) or ("renamed" if p.ats_job_id in ours else None)
+                if not hit or p.ats_job_id in done_jobs:   # Workable lists a job once per city: the first one counts
                     continue
+                done_jobs.add(p.ats_job_id)
                 f = posting_fields(p)
                 stats["jobs_seen"] += 1
                 cur.execute("select id, title, location_raw, salary_min, salary_max, salary_period, remote, "
@@ -349,13 +345,20 @@ def run(args) -> int:
                 else:
                     job_id = row[0]
                     old = dict(zip(TRACKED_FIELDS, row[1:9]))
+                    if not p.description:              # the posting page did not load: keep the text we have
+                        f["description_raw"] = f["description_hash"] = None
+                    same_text = f["description_hash"] in (None, old["description_hash"])
                     changed = False
                     for k in TRACKED_FIELDS:
-                        o, n = norm(old[k]), norm(f.get(k))
-                        if o != n and n is not None:   # a field the feed stopped sending is not an edit
+                        if is_edit(k, old[k], f.get(k), same_text, f["salary_source"]):
                             cur.execute("insert into job_versions (job_id, field, old_value, new_value) values (%s,%s,%s,%s)",
-                                        (job_id, k, o, n))
+                                        (job_id, k, norm(old[k]), norm(f.get(k))))
                             changed = True
+                    if is_edit("title", old["title"], p.title, False, None):
+                        # a new title can move a job in or out of scope: read it again, unless a review decided it
+                        cur.execute("select 1 from scope_reviews where job_id = %s", (job_id,))
+                        if not cur.fetchone():
+                            to_classify.append((job_id, cname, p, f))
                     if f.get("us_eligible") is False:
                         # location rule says non-US (e.g. after the Dec 20 country fix): correct older rows
                         cur.execute("""update jobs set us_eligible = false, state = null, country = %s
@@ -377,8 +380,11 @@ def run(args) -> int:
                             """update jobs set title=%(title)s, source_url=%(source_url)s, location_raw=%(location_raw)s,
                                  salary_min=coalesce(%(salary_min)s, salary_min), salary_max=coalesce(%(salary_max)s, salary_max),
                                  salary_period=coalesce(%(salary_period)s, salary_period),
+                                 salary_currency=coalesce(%(salary_currency)s, salary_currency),
+                                 salary_source=case when %(salary_min)s::numeric is null then salary_source else %(salary_source)s end,
                                  remote=coalesce(%(remote)s, remote), employment_type=coalesce(%(employment_type)s, employment_type),
-                                 description_raw=%(description_raw)s, description_hash=%(description_hash)s,
+                                 description_raw=coalesce(%(description_raw)s, description_raw),
+                                 description_hash=coalesce(%(description_hash)s, description_hash),
                                  tools=(select array(select distinct unnest(tools || %(tools)s::text[]))) where id=%(id)s""",
                             {**f, "id": job_id})
                     cur.execute("update jobs set last_seen = now(), missed_runs = 0 where id = %s", (job_id,))

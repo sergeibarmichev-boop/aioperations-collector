@@ -30,7 +30,7 @@ ROLE_LABELS = {
 }
 LEVEL_ORDER = ['entry', 'mid', 'senior', 'manager', 'director']
 LEVEL_LABELS = {'entry': 'Entry', 'mid': 'Mid', 'senior': 'Senior', 'manager': 'Manager', 'director': 'Director'}
-REMOTE_LABELS = {'remote': 'Remote', 'hybrid': 'Hybrid', 'onsite': 'On-site'}
+REMOTE_LABELS = {'remote': 'Remote', 'hybrid': 'Hybrid', 'onsite': 'On-site', 'other': 'Not stated'}
 BANDS = [(0, 100_000, 'Under $100K'), (100_000, 150_000, '$100K–$150K'), (150_000, 200_000, '$150K–$200K'),
          (200_000, 250_000, '$200K–$250K'), (250_000, 10**9, '$250K and up')]
 # Words employers put in the job title. One title can match several.
@@ -108,7 +108,7 @@ def build(src, issue, month, restated=None):
         },
         'roles': group('role_family', ROLE_LABELS),
         'levels': group('level', LEVEL_LABELS, LEVEL_ORDER),
-        'remote': group('remote', REMOTE_LABELS, ['remote', 'hybrid', 'onsite']),
+        'remote': group('remote', REMOTE_LABELS, ['remote', 'hybrid', 'onsite', 'other']),
         'salary_bands': bands,
         'tools': [{'label': t, 'jobs': c, 'share': share(c)} for t, c in tools.most_common(15)],
         'states': [{'label': s, 'jobs': c, 'share': share(c)} for s, c in states.most_common(10)],

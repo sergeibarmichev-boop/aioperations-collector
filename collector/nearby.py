@@ -32,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
 from . import rules, scope
+from .edits import is_edit, norm
 
 RULES_VERSION = "n1-2026-12-22"
 
@@ -172,16 +173,6 @@ class Tracker:
         return self.stats
 
 
-def _norm(v):
-    """120000, 120000.0 and Decimal('120000') are the same value."""
-    if v is None or v == "":
-        return None
-    try:
-        return f"{float(v):g}"
-    except (TypeError, ValueError):
-        return str(v).strip()
-
-
 def upsert(cur, cid: int, hits, fields, at: datetime, day: date) -> dict:
     """Record one board's matching postings as seen at `at` (a past time when loading a file)."""
     out = {"seen": 0, "new": 0, "changed": 0}
@@ -208,8 +199,12 @@ def upsert(cur, cid: int, hits, fields, at: datetime, day: date) -> dict:
         else:
             job_id, closed_at, last_seen, old_group, old_fit, old_ver, *old = row
             if at >= last_seen:                      # a file older than what we already know only adds its day
-                edits = [(k, _norm(o), _norm(f.get(k))) for k, o in zip(TRACKED, old)]
-                edits = [(k, o, n) for k, o, n in edits if n is not None and o != n]   # a field the feed stopped sending is no edit
+                if not p.description:                # the posting text did not load: keep what we have
+                    f["description_raw"] = f["description_hash"] = None
+                was = dict(zip(TRACKED, old))
+                same_text = f["description_hash"] in (None, was["description_hash"])
+                moved = [(k, norm(o), norm(f.get(k))) for k, o in was.items() if norm(f.get(k)) not in (None, norm(o))]
+                edits = [(k, o, n) for k, o, n in moved if is_edit(k, o, n, same_text, f["salary_source"])]
                 if (old_group, old_fit) != (group, fit):
                     edits.append(("group", f"{old_group}/{old_fit}", f"{group}/{fit}"))
                 if closed_at is not None:
@@ -217,8 +212,8 @@ def upsert(cur, cid: int, hits, fields, at: datetime, day: date) -> dict:
                 for k, o, n in edits:
                     cur.execute("insert into nearby_versions (job_id, changed_at, field, old_value, new_value) "
                                 "values (%s, %s, %s, %s, %s)", (job_id, at, k, o, n))
-                if edits:
-                    out["changed"] += 1
+                out["changed"] += bool(edits)
+                if edits or moved:                   # "moved" alone: the same posting, read better by newer rules
                     sets = ", ".join(f"{c} = coalesce(%({c})s, {c})" for c in COLUMNS)
                     cur.execute(f"update nearby_jobs set {sets} where id = %(id)s", {**f, "id": job_id})
                 cur.execute("""update nearby_jobs set last_seen = %s, missed_runs = 0, group_key = %s, fit = %s, rules_version = %s,
