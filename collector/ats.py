@@ -48,6 +48,7 @@ class Posting:
     salary_period: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
     full: Any = None                      # the feed's whole record for this posting (raw archive), not stored in Postgres
+    nearby_only: bool = False             # found by a search made only for the nearby titles: not for the main dataset
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -251,8 +252,9 @@ def fetch_ashby(slug: str, session: requests.Session, etag: str | None = None) -
 # only for titles that pass the AI-operations title pre-filter (keeps nightly runs fast and polite).
 
 def _hit(title: str) -> bool:
-    from .rules import prefilter          # local import: rules does not import ats
-    return bool(prefilter(title))
+    from .nearby import match             # local imports: neither module imports ats at load time
+    from .rules import prefilter
+    return bool(prefilter(title) or match(title))
 
 
 def fetch_smartrecruiters(slug: str, session: requests.Session) -> list[Posting]:
@@ -347,6 +349,10 @@ def _num(v):
 # Workday tenants list thousands of jobs; we search them for our title families instead of paging all.
 WORKDAY_SEARCHES = ("AI operations", "AI agent", "agentic", "AI automation", "AI enablement", "AI ops")
 
+# One extra search per board for the nearby titles (collector/nearby.py), first page only (sorted by relevance).
+# Its results are marked nearby_only, so the main dataset sees exactly what it saw before.
+WORKDAY_NEARBY_SEARCH = "forward deployed"
+
 
 def fetch_workday(slug: str, session: requests.Session) -> list[Posting]:
     """slug = "tenant|wdN|site", e.g. "nvidia|wd5|NVIDIAExternalCareerSite"."""
@@ -368,6 +374,14 @@ def fetch_workday(slug: str, session: requests.Session) -> list[Posting]:
             offset += len(posts)
             if not posts or offset >= int(data.get("total") or 0):
                 break
+    core = set(seen)
+    try:
+        extra = _get(f"{api}/jobs", session, {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": WORKDAY_NEARBY_SEARCH})
+    except FeedError:                                  # must not cost the main dataset this board
+        extra = {}
+    for j in extra.get("jobPostings") or []:
+        if j.get("externalPath"):
+            seen.setdefault(j["externalPath"], j)
     out = []
     for path, j in seen.items():
         title = (j.get("title") or "").strip()
@@ -392,6 +406,7 @@ def fetch_workday(slug: str, session: requests.Session) -> list[Posting]:
                  "info": {k: info.get(k) for k in ("jobReqId", "location", "additionalLocations", "startDate",
                                                    "timeType", "remoteType", "country")}},
             full={"list": j, "info": info} if info else j,
+            nearby_only=path not in core,
         ))
     return out
 

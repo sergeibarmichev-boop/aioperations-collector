@@ -116,8 +116,10 @@ def draft(conn, brevo: Brevo, day: date, poll_key: str) -> None:
     row = conn.execute("select status, campaign_id from email_issues where issue_date = %s", (day,)).fetchone()
     if row and row[0] != "draft":
         raise SystemExit(f"Issue {day} is already {row[0]}")
-    check_fresh(weekly_email.load("data/export/site_jobs.json")["exported_at"])
-    body, meta = weekly_email.build(day, poll_key)
+    feed = weekly_email.load_feed(conn)
+    check_fresh(feed["exported_at"])
+    first = conn.execute("select not exists (select 1 from email_issues where status = 'sent')").fetchone()[0]
+    body, meta = weekly_email.build(day, poll_key, feed, weekly_email.load_last_week(conn, day), first)
     body = finish_html(body, env("EMAIL_POSTAL_ADDRESS"))
     list_id = brevo.list_id()
     print("unsubscribed since last time:", sync_unsubscribes(conn, brevo, list_id))

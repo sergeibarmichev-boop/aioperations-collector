@@ -29,8 +29,6 @@ jobs:
     timeout-minutes: 10
     env:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_REF: ${{ vars.SUPABASE_REF }}
-      SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
       BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
       EMAIL_TEST_TO: ${{ secrets.EMAIL_TEST_TO }}
       EMAIL_POSTAL_ADDRESS: ${{ secrets.EMAIL_POSTAL_ADDRESS }}

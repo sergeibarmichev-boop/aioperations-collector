@@ -1,6 +1,7 @@
 """The sender must never mail twice, never mail stale numbers, and always carry an unsubscribe link and address.
 
-The database tests need TEST_DATABASE_URL (a throwaway Postgres with sql/001, 003 and 016 applied)."""
+The database tests need TEST_DATABASE_URL (a throwaway Postgres with every file in sql/ applied)."""
+import json
 import os
 from datetime import date, datetime, timezone
 
@@ -39,9 +40,27 @@ def test_footer_has_unsubscribe_and_address():
         sw.finish_html("<p>no marker</p>", "1 Main St")
 
 
-def test_real_issue_has_the_marker():
-    body, _ = weekly_email.build(DAY, "first_ai_tool")
+def job(i, title, first, **kw):
+    return {"id": i, "s": f"job-{i}", "t": title, "c": f"Company {i}", "rk": f"company {i}|x", "tr": "ops", "first": first,
+            "smin": 100000, "smax": 140000, "sp": "year", **kw}
+
+
+FEED = {"exported_at": "2026-12-25T05:00:00Z", "companies_tracked": 10,
+        "jobs": [job(1, "Old Job", "2026-12-10"), job(2, "New Job", "2026-12-22"), job(3, "Builder", "2026-12-22", tr="eng")]}
+
+
+def test_first_issue_lists_the_board():
+    body, meta = weekly_email.build(DAY, "first_ai_tool", FEED, None, True)
     assert body.count("{{unsubscribe}}") == 1
+    assert "Old Job" in body and "New Job" in body and "Builder" not in body
+    assert meta["new_jobs"] == 2 and "vs last week" not in body
+
+
+def test_later_issue_lists_only_the_week():
+    last_week = [job(1, "Old Job", "2026-12-10"), job(9, "Gone Job", "2026-12-01")]
+    body, meta = weekly_email.build(DAY, "first_ai_tool", FEED, last_week, False)
+    assert "New Job" in body and "Old Job" not in body
+    assert meta["new_jobs"] == 1 and meta["closed"] == 1 and "first issue" not in body
 
 
 def test_stale_data_is_refused():
@@ -59,7 +78,8 @@ def conn(monkeypatch):
         pytest.skip("TEST_DATABASE_URL not set")
     import psycopg
     with psycopg.connect(url) as c:
-        c.execute("truncate subscribers, email_issues restart identity cascade")
+        c.execute("truncate subscribers, email_issues, companies, site_feed restart identity cascade")
+        c.execute("insert into site_feed values (1, now(), 3, %s)", (json.dumps(FEED),))
         c.commit()
         yield c
 
@@ -137,3 +157,16 @@ def test_brevo_errors_do_not_leak_addresses(monkeypatch):
     with pytest.raises(RuntimeError) as e:
         b.call("POST", "/contacts", json={})
     assert "example.com" not in str(e.value) and "400" in str(e.value)
+
+
+def test_last_week_comes_from_the_nightly_snapshots(conn):
+    assert weekly_email.load_last_week(conn, DAY) is None
+    cid = conn.execute("insert into companies (name, ats_type, ats_slug) values ('Acme', 'greenhouse', 'acme') returning id").fetchone()[0]
+    def add_job(key, family, seen):
+        jid = conn.execute("""insert into jobs (company_id, ats_job_id, title, role_family, in_scope, us_eligible, confidence, first_seen, last_seen)
+                              values (%s, %s, %s, %s, true, true, 0.9, '2026-12-10', %s) returning id""", (cid, key, key, family, seen)).fetchone()[0]
+        conn.execute("insert into job_snapshots (job_id, seen_at) values (%s, %s)", (jid, seen))
+    add_job("Ops A", "manager", "2026-12-17")        # the night of the 18th was missed: the 17th counts
+    add_job("Eng B", "agentic_engineer", "2026-12-17")
+    add_job("Ops C", "analyst", "2026-12-12")        # too long ago
+    assert [j["t"] for j in weekly_email.load_last_week(conn, DAY)] == ["Ops A"]

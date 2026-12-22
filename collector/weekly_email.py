@@ -1,10 +1,10 @@
 """Build the weekly email (Fridays) from the site feed: the week's new jobs and the numbers that moved.
 
-Reads data/export/site_jobs.json (today) and the dated copy from 7 days earlier in data/export/history/,
-writes data/email/issue_YYYY-MM-DD.html (kept forever, like every export) and prints a summary.
-Sending is a separate step that depends on the email service (not connected yet).
+Reads both from the database: today's board is the feed the website shows (site_feed), and last week's
+board is rebuilt from the nightly snapshots with the same rule as the trends page (history.OPEN_ON_DAY).
+Sending, and keeping each issue, is collector/send_weekly.py. This command only writes a preview.
 
-Usage: python -m collector.weekly_email [--date 2027-01-08] [--poll-key current_tools]
+Usage: python -m collector.weekly_email [--date 2027-01-08] [--poll-key first_ai_tool] [--feed site_jobs.json]
 """
 from __future__ import annotations
 
@@ -15,6 +15,12 @@ import os
 import statistics
 from collections import Counter
 from datetime import date, timedelta
+
+import psycopg
+from psycopg.rows import dict_row
+
+from . import db, history
+from .export_jobs import site_row
 
 SITE = "https://aioperations.io"
 LEVELS = {"entry": "Entry", "mid": "Mid", "senior": "Senior", "manager": "Manager", "director": "Director"}
@@ -33,11 +39,26 @@ POLLS = {
 }
 
 
-def load(path: str) -> dict | None:
-    if not os.path.exists(path):
+def load_feed(conn) -> dict:
+    """The jobs feed exactly as the website shows it."""
+    row = conn.execute("select feed from site_feed where id = 1").fetchone()
+    if not row:
+        raise SystemExit("site_feed is empty; run the collector and collector.export_jobs first")
+    return row[0]
+
+
+def load_last_week(conn, day: date) -> list[dict] | None:
+    """The operations jobs that were on the board a week before `day`. When nothing was collected on that
+    exact day, the closest earlier night counts, up to two days back. None when there is no such night."""
+    week_ago = day - timedelta(days=7)
+    night = conn.execute("select max(seen_at) from job_snapshots where seen_at between %s and %s",
+                         (week_ago - timedelta(days=2), week_ago)).fetchone()[0]
+    if night is None:
         return None
-    with open(path) as f:
-        return json.load(f)
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(f"""select b.*, c.name as company_name, c.ats_slug, c.ats_type
+                        from ({history.OPEN_ON_DAY}) b join companies c on c.id = b.company_id""", {"d": night})
+        return [site_row(r) for r in cur.fetchall()]
 
 
 def mid(j: dict) -> float | None:
@@ -82,26 +103,22 @@ def delta(now: float, before: float | None, fmt=lambda v: f"{v:,.0f}") -> str:
     return " (no change)" if d == 0 else f" ({'+' if d > 0 else '−'}{fmt(abs(d))} vs last week)"
 
 
-def build(day: date, poll_key: str, export_dir: str = "data/export") -> tuple[str, dict]:
-    feed = load(os.path.join(export_dir, "site_jobs.json"))
-    prev = load(os.path.join(export_dir, "history", f"site_jobs_{(day - timedelta(days=7)).isoformat()}.json"))
+def build(day: date, poll_key: str, feed: dict, last_week: list[dict] | None, first_issue: bool) -> tuple[str, dict]:
     # Operations track only (scope decision Dec 19, 2026); engineering jobs have their own tab on the site.
     jobs = [j for j in feed["jobs"] if j.get("tr", "ops") == "ops"]
     s = stats(jobs)
-    if prev:
-        prev["jobs"] = [j for j in prev["jobs"] if j.get("tr", "ops") == "ops"]
-    p = stats(prev["jobs"]) if prev else None
+    p = stats(last_week) if last_week else None
     since = (day - timedelta(days=7)).isoformat()
     new = sorted([j for j in jobs if (j.get("first") or "") > since], key=lambda j: (mid(j) or 0), reverse=True)
-    # Before a full week of history exists, "new this week" = everything first seen; say so plainly.
-    first_week = prev is None
+    if first_issue:   # nobody has had an email yet, so it lists the whole board and says so
+        new = sorted(jobs, key=lambda j: (mid(j) or 0), reverse=True)
     closed = None
-    if prev:
+    if last_week:
         ids = {j["id"] for j in jobs}
-        closed = [j for j in prev["jobs"] if j["id"] not in ids]
+        closed = [j for j in last_week if j["id"] not in ids]
     top_tools = s["tools"].most_common(5)
     q, answers = POLLS[poll_key]
-    meta_title = (f"{s['roles']} AI operations roles open in the US ({s['open']} postings)" if first_week
+    meta_title = (f"{s['roles']} AI operations roles open in the US ({s['open']} postings)" if first_issue
                   else f"{len(new)} new AI operations jobs this week")
     issue_date = day.strftime("%B %-d, %Y")
 
@@ -130,7 +147,7 @@ def build(day: date, poll_key: str, export_dir: str = "data/export") -> tuple[st
         f'<a href="{e(SITE)}/poll/?q={e(poll_key)}&amp;a={i}&amp;d={day.isoformat()}" style="display:block;margin:0 0 8px;padding:10px 14px;'
         f'border:1px solid #d9d4c7;background:#fffdf8;color:#16181b;text-decoration:none;font-size:14px;">{e(a)}</a>'
         for i, a in enumerate(answers))
-    if first_week:
+    if first_issue:
         lead = f"This is the first issue, so it starts with the whole record: {len(new)} open AI operations jobs in the US. "
     elif new:
         lead = (f"{len(new)} AI operations jobs entered the record since {(day - timedelta(days=7)).strftime('%B %-d')} "
@@ -153,7 +170,7 @@ def build(day: date, poll_key: str, export_dir: str = "data/export") -> tuple[st
 <h2 style="margin:24px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;border-bottom:2px solid #16181b;padding-bottom:6px;">The numbers</h2>
 <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">{num_html}</table>
 <p style="margin:10px 0 0;font-size:13px;color:#6f6c64;">Most-named tools in open jobs: {e(", ".join(f"{t} ({n})" for t, n in top_tools))}.</p>{closed_line}
-<h2 style="margin:28px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;border-bottom:2px solid #16181b;padding-bottom:6px;">{"Open jobs" if first_week else "New this week"}, highest posted pay first</h2>
+<h2 style="margin:28px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;border-bottom:2px solid #16181b;padding-bottom:6px;">{"Open jobs" if first_issue else "New this week"}, highest posted pay first</h2>
 <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">{''.join(rows)}</table>
 {f'<p style="margin:12px 0 0;font-size:14px;"><a href="{SITE}/?utm_source=weekly&amp;utm_medium=email" style="color:#c8461b;">+ {more} more on the board</a></p>' if more > 0 else ''}
 <h2 style="margin:30px 0 10px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;border-bottom:2px solid #16181b;padding-bottom:6px;">One question</h2>
@@ -167,7 +184,7 @@ You get this because you signed up at aioperations.io. {{{{unsubscribe}}}}</p>
 </div></body></html>"""
     meta = {"date": day.isoformat(), "subject": f"{meta_title} · median pay {money(s['median'])}",
             "new_jobs": len(new), "open": s["open"], "roles": s["roles"], "companies": s["companies"], "median": s["median"],
-            "closed": len(closed) if closed is not None else None, "poll": poll_key, "first_week": first_week}
+            "closed": len(closed) if closed is not None else None, "poll": poll_key, "first_issue": first_issue}
     return body, meta
 
 
@@ -179,16 +196,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", help="Issue date (default: next Friday)")
     ap.add_argument("--poll-key", default="first_ai_tool", choices=sorted(POLLS))
+    ap.add_argument("--feed", help="Preview from a saved feed file instead of the database (as a first issue)")
     ap.add_argument("--outdir", default="data/email")
     args = ap.parse_args()
     day = date.fromisoformat(args.date) if args.date else next_friday(date.today())
-    body, meta = build(day, args.poll_key)
+    if args.feed:
+        with open(args.feed) as f:
+            feed, last_week, first = json.load(f), None, True
+    else:
+        with psycopg.connect(db.dsn()) as conn:
+            feed, last_week = load_feed(conn), load_last_week(conn, day)
+            first = conn.execute("select not exists (select 1 from email_issues where status = 'sent')").fetchone()[0]
+    body, meta = build(day, args.poll_key, feed, last_week, first)
     os.makedirs(args.outdir, exist_ok=True)
-    path = os.path.join(args.outdir, f"issue_{day.isoformat()}.html")
-    with open(path, "w") as f:
+    with open(os.path.join(args.outdir, f"issue_{day.isoformat()}.html"), "w") as f:
         f.write(body)
-    with open(os.path.join(args.outdir, f"issue_{day.isoformat()}.json"), "w") as f:
-        json.dump(meta, f, indent=1)
     print(json.dumps(meta))
 
 

@@ -29,7 +29,7 @@ import psycopg
 import requests
 from psycopg.types.json import Jsonb
 
-from . import ats, db, rules, spend
+from . import ats, db, nearby, rules, spend
 from .archive import Archive
 from .classify import MODEL, MONTHLY_CAP_USD, VERSION, ClassifyError, classify, cost_usd
 
@@ -253,6 +253,8 @@ def run(args) -> int:
         print(f"boards: {len(rows)} active, {len(companies)} to read tonight "
               f"({len(rows) - len(companies)} quiet boards wait for their weekday)", flush=True)
         prev_ok = {r[0]: r[5] for r in companies}
+        near = nearby.Tracker(conn, posting_fields)   # nearby titles, own tables (sql/015); never touches jobs
+        companies = [r if near.keeps_etag(r[0]) else (*r[:4], None, *r[5:]) for r in companies]
         archive = Archive(today, run_id)   # raw payloads of every board (C8), when ARCHIVE=github
         if not args.limit_companies:
             due = {r[0] for r in companies}
@@ -287,6 +289,8 @@ def run(args) -> int:
                 continue
             stats["companies_ok"] += 1
             cur.execute("update companies set last_fetch_ok = now(), fetch_failures = 0, last_seen = now() where id = %s", (cid,))
+            on_board = postings                            # everything read, for the nearby titles below
+            postings = [p for p in postings or [] if not p.nearby_only]
             if has_etag:
                 cur.execute("update companies set feed_etag = %s where id = %s", (etag, cid))
 
@@ -399,6 +403,7 @@ def run(args) -> int:
                              and missed_runs >= %s returning id""", (cid, CLOSE_AFTER_MISSES))
             stats["jobs_closed"] += len(cur.fetchall())
             conn.commit()
+            near.board(cid, on_board, today, not_modified=not_modified, prev_ok=prev_ok[cid])
 
         # also classify anything left unclassified by an earlier failed run
         cur.execute("""select j.id, c.name, j.title, j.location_raw, j.description_raw, j.salary_min, j.salary_max,
@@ -441,6 +446,7 @@ def run(args) -> int:
             notes["boards"]["unread_time_budget"] = len(companies) - handled
             print(f"time budget of {args.max_minutes} min reached: {len(companies) - handled} boards left for tomorrow",
                   flush=True)
+        notes["nearby"] = near.finish(today)
         notes["archive"] = archive.close()
         notes["timing"] = {"fetch_groups_done_sec": {g: round(v) for g, v in group_secs.items()},
                            "total_sec": round(time.monotonic() - t0), "not_modified_boards": unchanged,
@@ -450,7 +456,7 @@ def run(args) -> int:
         conn.commit()
 
     print(json.dumps({**stats, "tokens": notes["tokens"], "failures": len(notes["failures"]),
-                      "boards": notes["boards"], "timing": notes["timing"], "archive": notes["archive"]}, indent=2))
+                      "boards": notes["boards"], "nearby": notes["nearby"], "timing": notes["timing"], "archive": notes["archive"]}, indent=2))
     from collections import Counter
     kinds = Counter(f"{f.get('ats')}: {f['error'][:40]}" for f in notes["failures"] if "error" in f)
     for k, n in kinds.most_common(10):
