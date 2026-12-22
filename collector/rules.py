@@ -80,48 +80,6 @@ US_HINT = re.compile(r"\b(united states|usa|u\.s\.|us-remote|remote[\s\-,(]*us\b
 US_COUNTRY = {"US", "USA", "U.S.", "U.S.A.", "UNITED STATES", "UNITED STATES OF AMERICA", "AMERICA"}
 
 
-CITY_FIX = {"sf": "San Francisco", "san francsisco": "San Francisco", "nyc": "New York", "new york city": "New York"}
-
-
-def clean_city(city: str | None) -> str | None:
-    """Employer typos and prefixes: "Sf", "San Francsisco", "Hybrid - Dallas", "New York City" -> one name per city."""
-    c = re.sub(r"^\s*(?:hybrid|remote|onsite|on-site)\s*[-–:]\s*", "", city or "", flags=re.I).strip()
-    return CITY_FIX.get(c.lower(), c) or None
-
-
-_NUM = r"(?:\d|one|two|three|four|five)"
-_DAYS = rf"{_NUM}(?:\s*(?:-|–|to)\s*{_NUM})?\s*(?:\+\s*)?days?(?:\s+(?:a|per|each|every)\s+week)?"
-# Statements about this job's arrangement, strongest first. Phrases about the company ("remote-first", "hybrid cloud",
-# "remote interviews") are deliberately not here: a wrong label is worse than "not stated".
-ARRANGEMENT = (
-    ("onsite", re.compile(rf"remote (?:and/or|or|and) hybrid work will not|not eligible for (?:remote|hybrid)|#li-on-?site\b|"
-                          rf"\b(?:five|5) days (?:a|per) week[ ,]*(?:in|at|from)[ -]|"
-                          rf"(?:in[- ]office|in the office|from the [\w ]{{0,25}}office|on-?site) (?:five|5) days|"
-                          rf"requires you to be on-?site|(?:role|position|roles) (?:is|are|will be) (?:fully |100% )?(?:on-?site|in[- ]person|in[- ]office)\b|"
-                          rf"location:\s*on-?site|\(on-?site\)", re.I)),
-    ("hybrid", re.compile(rf"#li-hybrid\b|\bhybrid[ -](?:role|position|work schedule|schedule|work model|working model|permitted|"
-                          rf"opportunity|work arrangement|basis|work policies|job)\b|(?:role|position|job) (?:is|as) (?:a )?(?:designated as )?(?:a )?hybrid\b|"
-                          rf"\(hybrid\)|[-–—,] ?hybrid\s*(?:\n|$)|"
-                          rf"(?:at least|minimum of|expected)?\s*{_DAYS} (?:in|from|at) (?:the|our) [\w ]{{0,25}}office|"
-                          rf"in[- ](?:the )?office (?:at least |a minimum of )?(?:one|two|three|four|[1-4])\s*(?:-\s*[2-4]\s*)?days|"
-                          rf"in[- ]person attendance expected at least [1-4] days", re.I)),
-    ("remote", re.compile(r"#li-remote\b|\b(?:100%|fully|completely) remote\b|\bremote[ -]eligible\b|"
-                          r"\b(?:this|the) (?:is a |role is |position is |job is )(?:a )?(?:fully )?remote\b|\bthis is a (?:fully )?remote\b|"
-                          r"\b(?:unless otherwise specified, )?this role is remote\b|(?:^|\n|:)\s*remote but must\b|"
-                          r"(?<!not a )(?<!not a fully )\bremote (?:role|position|opportunity)\b", re.I)),
-)
-
-
-def work_arrangement(title: str | None, text: str | None) -> str | None:
-    """remote / hybrid / onsite when the posting itself says so, else None ("not stated"). Used only when the
-    employer's feed and location line are silent. Until Dec 22, 2026 silence was recorded as on-site."""
-    t = (title or "") + "\n" + (text or "")
-    for label, rx in ARRANGEMENT:
-        if rx.search(t):
-            return label
-    return None
-
-
 def parse_location(loc: str | None, country: str | None = None, region: str | None = None,
                    workplace: str | None = None) -> dict:
     """Return remote, city, state, country, us_eligible (None = unknown, Claude decides)."""
@@ -182,6 +140,49 @@ def parse_location(loc: str | None, country: str | None = None, region: str | No
         us = None
     return {"remote": remote, "city": city, "state": state, "country": ctry or None, "us_eligible": us,
             "pay_transparency_state": (state in PAY_TRANSPARENCY) if state else None}
+
+
+# ---- city names and work arrangement ----------------------------------------------
+CITY_FIX = {"sf": "San Francisco", "san francsisco": "San Francisco", "nyc": "New York", "new york city": "New York"}
+
+
+def clean_city(city: str | None) -> str | None:
+    """Employer typos and prefixes: "Sf", "San Francsisco", "Hybrid - Dallas", "New York City" -> one name per city."""
+    c = re.sub(r"^\s*(?:hybrid|remote|onsite|on-site)\s*[-–:]\s*", "", city or "", flags=re.I).strip()
+    return CITY_FIX.get(c.lower(), c) or None
+
+
+_NUM = r"(?:\d|one|two|three|four|five)"
+_DAYS = rf"{_NUM}(?:\s*(?:-|–|to)\s*{_NUM})?\s*(?:\+\s*)?days?(?:\s+(?:a|per|each|every)\s+week)?"
+# Statements about this job's arrangement, strongest first. Phrases about the company ("remote-first", "hybrid cloud",
+# "remote interviews") are deliberately not here: a wrong label is worse than "not stated".
+ARRANGEMENT = (
+    ("onsite", re.compile(rf"remote (?:and/or|or|and) hybrid work will not|not eligible for (?:remote|hybrid)|#li-on-?site\b|"
+                          rf"\b(?:five|5) days (?:a|per) week[ ,]*(?:in|at|from)[ -]|"
+                          rf"(?:in[- ]office|in the office|from the [\w ]{{0,25}}office|on-?site) (?:five|5) days|"
+                          rf"requires you to be on-?site|(?:role|position|roles) (?:is|are|will be) (?:fully |100% )?(?:on-?site|in[- ]person|in[- ]office)\b|"
+                          rf"location:\s*on-?site|\(on-?site\)", re.I)),
+    ("hybrid", re.compile(rf"#li-hybrid\b|\bhybrid[ -](?:role|position|work schedule|schedule|work model|working model|permitted|"
+                          rf"opportunity|work arrangement|basis|work policies|job)\b|(?:role|position|job) (?:is|as) (?:a )?(?:designated as )?(?:a )?hybrid\b|"
+                          rf"\(hybrid\)|[-–—,] ?hybrid\s*(?:\n|$)|"
+                          rf"(?:at least|minimum of|expected)?\s*{_DAYS} (?:in|from|at) (?:the|our) [\w ]{{0,25}}office|"
+                          rf"in[- ](?:the )?office (?:at least |a minimum of )?(?:one|two|three|four|[1-4])\s*(?:-\s*[2-4]\s*)?days|"
+                          rf"in[- ]person attendance expected at least [1-4] days", re.I)),
+    ("remote", re.compile(r"#li-remote\b|\b(?:100%|fully|completely) remote\b|\bremote[ -]eligible\b|"
+                          r"\b(?:this|the) (?:is a |role is |position is |job is )(?:a )?(?:fully )?remote\b|\bthis is a (?:fully )?remote\b|"
+                          r"\b(?:unless otherwise specified, )?this role is remote\b|(?:^|\n|:)\s*remote but must\b|"
+                          r"(?<!not a )(?<!not a fully )\bremote (?:role|position|opportunity)\b", re.I)),
+)
+
+
+def work_arrangement(title: str | None, text: str | None) -> str | None:
+    """remote / hybrid / onsite when the posting itself says so, else None ("not stated"). Used only when the
+    employer's feed and location line are silent. Until Dec 22, 2026 silence was recorded as on-site."""
+    t = (title or "") + "\n" + (text or "")
+    for label, rx in ARRANGEMENT:
+        if rx.search(t):
+            return label
+    return None
 
 
 # ---- salary --------------------------------------------------------------------
