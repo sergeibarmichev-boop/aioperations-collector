@@ -83,3 +83,40 @@ def test_recheck_never_drops_known_pay_or_a_read_arrangement():
            "salary_min": 100, "salary_max": 200, "salary_currency": "USD", "salary_period": "year", "raw": None}
     assert recheck.corrections(job) == {}
     assert recheck.corrections({**job, "remote": "onsite"}) == {"remote": None}
+
+
+def test_model_onsite_guess_is_not_stored():
+    from collector import run
+
+    class Cur:
+        def execute(self, sql, params):
+            self.params = params
+    out = dict(in_scope=True, scope_reason="", confidence=1, title_normalized="", role_family="lead", level="senior",
+               us_eligible=True, state=None, employment_type=None, salary_min=None, tools=[], employer=None)
+    for said, stored in (("onsite", None), ("hybrid", "hybrid"), ("remote", "remote")):
+        cur = Cur()
+        run.apply_classification(cur, 1, {**out, "remote": said}, {"us_eligible": True, "remote": None})
+        assert cur.params.get("remote") == stored
+
+
+def test_nearby_recheck_keeps_what_the_feed_said():
+    from collector import recheck
+    row = dict(id=1, company_id=1, name="X", title="Forward Deployed Engineer", location_raw="Austin, TX", city="Austin",
+               state="TX", remote="onsite", salary_min=None, salary_max=None, salary_currency=None, salary_period=None,
+               salary_source="none", pay_transparency_state=None, description_raw="Build things.", ats_type="nearby", raw=None)
+
+    class Conn:
+        def __init__(self, board):
+            self.board, self.writes = board, []
+
+        def execute(self, sql, params=None):
+            if params:
+                self.writes.append(params)
+            return self
+
+        def fetchall(self):
+            return [{**row, "board": self.board}]
+    for board, writes in (("ashby", 0), ("lever", 0), ("workday", 0), ("greenhouse", 1)):
+        conn = Conn(board)
+        recheck.nearby(conn, True)
+        assert len(conn.writes) == writes, board
