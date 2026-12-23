@@ -148,7 +148,8 @@ def parse_location(loc: str | None, country: str | None = None, region: str | No
 
 
 # ---- city names and work arrangement ----------------------------------------------
-CITY_FIX = {"sf": "San Francisco", "san francsisco": "San Francisco", "nyc": "New York", "new york city": "New York"}
+CITY_FIX = {"sf": "San Francisco", "san francsisco": "San Francisco", "nyc": "New York", "new york city": "New York",
+            "pari": "New York"}  # Omnea typed "Pari" as the city of its New York jobs
 
 
 def clean_city(city: str | None) -> str | None:
