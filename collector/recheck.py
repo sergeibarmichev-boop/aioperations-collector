@@ -11,7 +11,7 @@ the current rules to the text and feed fields we already hold. It asks no employ
 - City spelling, and which states require pay in the posting.
 Corrections of ours are not employer edits, so they are not written to job_versions; every change is printed instead.
 
-Usage: python -m collector.recheck [--apply]      (without --apply it only prints)
+Usage: python -m collector.recheck [--apply] [--job ID]      (without --apply it only prints)
 """
 from __future__ import annotations
 
@@ -83,33 +83,38 @@ select n.id, n.company_id, n.title, n.location_raw, n.city, n.state, n.remote, n
 from (select *, null::boolean as pay_transparency_state from nearby_jobs) n join companies c on c.id = n.company_id"""
 
 
+FEED_SAYS_ARRANGEMENT = ("ashby", "lever", "workday")
+
+
 def nearby(conn, apply: bool) -> None:
-    """Same corrections for the nearby titles. Their feed record is not kept, so an on-site that only the employer's own
-    field said is emptied too; clearing the board's ETag makes the next nightly run read it again and fill it in."""
+    """Same corrections for the nearby titles. Their feed record is not kept, so where the feed has its own arrangement
+    field the stored value stays: it was read from that field and cannot be checked here."""
     fixed = 0
     for j in conn.execute(NEARBY).fetchall():
         fix = corrections(j)
         fix.pop("pay_transparency_state", None)
-        if fix.get("remote") and j["board"] in ("ashby", "lever"):
-            fix["remote"] = None                     # these feeds have the field: let the next read fill it in
+        if j["board"] in FEED_SAYS_ARRANGEMENT:
+            fix.pop("remote", None)
         if not fix:
             continue
         fixed += 1
         if apply:
             sets = ", ".join(f"{k} = %({k})s" for k in fix)
             conn.execute(f"update nearby_jobs set {sets} where id = %(id)s", {**fix, "id": j["id"]})
-            conn.execute("update companies set feed_etag = null where id = %s", (j["company_id"],))
     print(f"nearby titles: {'corrected' if apply else 'would correct'} {fixed} jobs")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="write the corrections (default: print them)")
+    ap.add_argument("--job", type=int, help="only this job id (the nearby titles are left alone)")
     args = ap.parse_args()
     with psycopg.connect(db.dsn(), row_factory=dict_row) as conn:
         fields: Counter = Counter()
         jobs = 0
         for j in conn.execute(QUERY).fetchall():
+            if args.job and j["id"] != args.job:
+                continue
             fix = corrections(j)
             if not fix:
                 continue
@@ -120,7 +125,7 @@ def main():
             if args.apply:
                 sets = ", ".join(f"{k} = %({k})s" for k in fix)
                 conn.execute(f"update jobs set {sets} where id = %(id)s", {**fix, "id": j["id"]})
-        if conn.execute("select to_regclass('public.nearby_jobs') as t").fetchone()["t"]:
+        if not args.job and conn.execute("select to_regclass('public.nearby_jobs') as t").fetchone()["t"]:
             nearby(conn, args.apply)
         conn.commit()
     print(f"{'corrected' if args.apply else 'would correct'} {jobs} jobs: {dict(fields)}")

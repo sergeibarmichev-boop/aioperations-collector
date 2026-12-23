@@ -9,6 +9,10 @@ on:
         description: "Write the corrections (true/false)"
         required: false
         default: "false"
+      job:
+        description: "Only this job id (empty: all jobs)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -32,4 +36,5 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_REF: ${{ vars.SUPABASE_REF }}
           SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
-        run: python -m collector.recheck ${{ inputs.apply == 'true' && '--apply' || '' }}
+          JOB: ${{ inputs.job }}
+        run: python -m collector.recheck ${{ inputs.apply == 'true' && '--apply' || '' }} ${JOB:+--job "$JOB"}

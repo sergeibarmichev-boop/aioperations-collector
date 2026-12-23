@@ -182,7 +182,8 @@ def apply_classification(cur, job_id: int, out: dict, fields: dict):
     # Feed/rule values win where present; Claude fills gaps.
     if fields.get("us_eligible") is None:
         upd["us_eligible"] = out["us_eligible"]
-    if not fields.get("remote") and out["remote"]:
+    if not fields.get("remote") and out["remote"] in ("remote", "hybrid"):
+        # an "onsite" that neither the feed nor the text rules found is a guess: stays "not stated"
         upd["remote"] = out["remote"]
     if not fields.get("state") and out["state"] and out["state"].upper() in rules.STATES:
         upd["state"] = out["state"].upper()
