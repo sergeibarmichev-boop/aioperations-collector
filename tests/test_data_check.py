@@ -80,7 +80,7 @@ def test_our_new_reading_is_not_an_employer_edit():
 def test_recheck_never_drops_known_pay_or_a_read_arrangement():
     job = {"location_raw": "Austin, TX", "ats_type": "greenhouse", "title": "AI Operations Lead", "description_raw": "",
            "remote": "hybrid", "city": "Austin", "state": "TX", "pay_transparency_state": False, "salary_source": "parsed",
-           "salary_min": 100, "salary_max": 200, "salary_currency": "USD", "salary_period": "year", "raw": None}
+           "salary_min": 100, "salary_max": 200, "salary_currency": "USD", "salary_period": "year", "raw": None, "us_eligible": True, "country": "US"}
     assert recheck.corrections(job) == {}
     assert recheck.corrections({**job, "remote": "onsite"}) == {"remote": None}
 
@@ -103,7 +103,7 @@ def test_nearby_recheck_keeps_what_the_feed_said():
     from collector import recheck
     row = dict(id=1, company_id=1, name="X", title="Forward Deployed Engineer", location_raw="Austin, TX", city="Austin",
                state="TX", remote="onsite", salary_min=None, salary_max=None, salary_currency=None, salary_period=None,
-               salary_source="none", pay_transparency_state=None, description_raw="Build things.", ats_type="nearby", raw=None)
+               salary_source="none", pay_transparency_state=None, description_raw="Build things.", ats_type="nearby", raw=None, us_eligible=True, country="US")
 
     class Conn:
         def __init__(self, board):
@@ -120,3 +120,9 @@ def test_nearby_recheck_keeps_what_the_feed_said():
         conn = Conn(board)
         recheck.nearby(conn, True)
         assert len(conn.writes) == writes, board
+
+
+def test_recheck_takes_a_job_abroad_out_of_the_us_lists():
+    job = {"location_raw": "Canada, US, United States", "description_raw": "", "us_eligible": True, "country": "US", "state": None,
+           "pay_transparency_state": None}
+    assert recheck.corrections(job) == {"us_eligible": False, "country": "CA"}

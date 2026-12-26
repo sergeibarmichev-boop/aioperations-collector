@@ -66,3 +66,19 @@ def test_washington_dc_is_not_washington_state():
         assert parse_location(loc)["state"] == "DC", loc
     for loc in ("Seattle, Washington", "Bellevue, WA", "Vancouver, Washington, United States"):
         assert parse_location(loc)["state"] == "WA", loc
+
+
+def test_us_label_on_a_job_abroad():
+    from collector.rules import abroad
+    assert abroad("Canada, US, United States", "") == "CA"          # Miratech, Dec 26
+    assert abroad("All Cities, CANADA, United States", "") == "CA"
+    assert abroad("Toronto", "") == "CA"                            # Pencil: the feed's country field said US
+    note = "NOTE: Although this position is in support of our US Government work, this role is located in "
+    assert abroad("Washington, D.C.", note + "Seoul, South Korea.") == "KR"
+    assert abroad("Washington, D.C.", note + "Wiesbaden, Germany.") == "DE"
+    for loc in ("United States or Ontario, Canada", "Remote (United States | Canada)", "Dublin, , United States", "Remote, Global",
+                "Santa Clara, California, United States; Toronto, Ontario, Canada", "Remote - USA, CAN, MEX", None):
+        assert abroad(loc, "") is None, loc
+    for text in ("This role is based in our NYC, SF, or London office", "This role is located in Canada or the United States",
+                 "Open to candidates located in the United States or Brazil", "We are based in India"):
+        assert abroad("New York, NY", text) is None, text

@@ -147,6 +147,33 @@ def parse_location(loc: str | None, country: str | None = None, region: str | No
             "pay_transparency_state": (state in PAY_TRANSPARENCY) if state else None}
 
 
+# ---- a US label on a job that is somewhere else ---------------------------------------
+# Places that are never a US town on their own. Dublin, London, Paris and the like are left out on purpose: "Dublin,
+# United States" with the state missing is Ohio or California.
+ABROAD = {
+    "canada": "CA", "toronto": "CA", "montreal": "CA", "united kingdom": "GB", "ireland": "IE", "germany": "DE", "france": "FR",
+    "india": "IN", "bangalore": "IN", "bengaluru": "IN", "hyderabad": "IN", "singapore": "SG", "australia": "AU", "japan": "JP",
+    "tokyo": "JP", "south korea": "KR", "seoul": "KR", "netherlands": "NL", "spain": "ES", "portugal": "PT", "italy": "IT",
+    "sweden": "SE", "switzerland": "CH", "denmark": "DK", "belgium": "BE", "poland": "PL", "brazil": "BR", "mexico": "MX",
+    "israel": "IL", "tel aviv": "IL",
+}
+_ABROAD = "|".join(ABROAD)
+_US_TAIL = re.compile(r"(?:\s*,\s*(?:us|usa|united states(?: of america)?)?)+\s*$", re.I)
+_LOCATED = re.compile(rf"\bthis (?:role|position|job) is (?:located|based) in (?:[A-Z][\w.'\- ]{{1,30}},\s*)?({_ABROAD})\b"
+                      r"(?!\s*(?:,|/|or\b|and\b))", re.I)
+
+
+def abroad(location: str | None, text: str | None) -> str | None:
+    """Country code when a posting the feed labels US is somewhere else, else None. Two cases, both found Dec 26, 2026:
+    the place itself is another country and only the feed's country field says US ("Canada, US, United States"; "Toronto"),
+    or the posting says outright that the role is located abroad (listed under Washington, D.C., "located in Tokyo, Japan")."""
+    place = re.sub(r"^\s*all cities\s*,\s*", "", _US_TAIL.sub("", location or ""), flags=re.I).strip().lower()
+    if place in ABROAD:
+        return ABROAD[place]
+    m = _LOCATED.search(text or "")
+    return ABROAD[m.group(1).lower()] if m else None
+
+
 # ---- city names and work arrangement ----------------------------------------------
 CITY_FIX = {"sf": "San Francisco", "san francsisco": "San Francisco", "nyc": "New York", "new york city": "New York",
             "pari": "New York"}  # Omnea typed "Pari" as the city of its New York jobs

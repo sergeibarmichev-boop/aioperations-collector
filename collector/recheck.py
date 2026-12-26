@@ -8,6 +8,7 @@ the current rules to the text and feed fields we already hold. It asks no employ
   becomes empty (not stated). A remote or hybrid that Claude read in the text is kept.
 - Pay read from the text: the range for the job's own place. Never replaced by nothing.
 - Pay in another currency: the US range, when the employer gives one.
+- A job labelled US by the feed that is in another country leaves the US lists (rules.abroad). The row stays.
 - City spelling, and which states require pay in the posting.
 Corrections of ours are not employer edits, so they are not written to job_versions; every change is printed instead.
 
@@ -24,7 +25,7 @@ from psycopg.rows import dict_row
 from . import ats, db, rules
 
 QUERY = """
-select j.id, c.name, c.ats_type, j.title, j.location_raw, j.city, j.state, j.remote, j.pay_transparency_state,
+select j.id, c.name, c.ats_type, j.title, j.location_raw, j.city, j.state, j.remote, j.pay_transparency_state, j.us_eligible, j.country,
        j.salary_min, j.salary_max, j.salary_currency, j.salary_period, j.salary_source, j.description_raw,
        (select r.payload from job_raw r where r.job_id = j.id order by r.id desc limit 1) as raw
 from jobs j join companies c on c.id = j.company_id order by j.id"""
@@ -50,6 +51,10 @@ def workplace(kind: str, raw: dict) -> str | None:
 
 def corrections(j: dict) -> dict:
     """The fields of one stored job that today's rules read differently."""
+    elsewhere = rules.abroad(j["location_raw"], j["description_raw"]) if j["us_eligible"] is not False else None
+    if elsewhere:
+        out = {"us_eligible": False, "country": elsewhere, "state": None, "pay_transparency_state": None}
+        return {k: v for k, v in out.items() if j[k] != v}
     raw = j["raw"] or {}
     loc = rules.parse_location(j["location_raw"], None, None, workplace(j["ats_type"], raw))
     out: dict = {}
@@ -78,7 +83,7 @@ def corrections(j: dict) -> dict:
 
 
 NEARBY = """
-select n.id, n.company_id, n.title, n.location_raw, n.city, n.state, n.remote, n.salary_min, n.salary_max, n.salary_currency,
+select n.id, n.company_id, n.title, n.location_raw, n.city, n.state, n.remote, n.us_eligible, n.country, n.salary_min, n.salary_max, n.salary_currency,
        n.salary_period, n.salary_source, n.pay_transparency_state, n.description_raw, c.name, 'nearby' as ats_type, c.ats_type as board, null as raw
 from (select *, null::boolean as pay_transparency_state from nearby_jobs) n join companies c on c.id = n.company_id"""
 
@@ -98,6 +103,8 @@ def nearby(conn, apply: bool) -> None:
         if not fix:
             continue
         fixed += 1
+        if "us_eligible" in fix:
+            print(f"nearby {j['id']} {j['name']} | {j['title'][:60]} | {j['location_raw']} | outside the US: {fix['country']}")
         if apply:
             sets = ", ".join(f"{k} = %({k})s" for k in fix)
             conn.execute(f"update nearby_jobs set {sets} where id = %(id)s", {**fix, "id": j["id"]})
