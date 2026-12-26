@@ -51,6 +51,9 @@ def sha(s: str) -> str:
 
 def posting_fields(p: ats.Posting) -> dict:
     loc = rules.parse_location(p.location_raw, p.country, p.region, p.workplace)
+    elsewhere = rules.abroad(p.location_raw, p.description)
+    if elsewhere:
+        loc.update(us_eligible=False, country=elsewhere, state=None, pay_transparency_state=None)
     sal_source, sal = "none", {}
     if p.salary_min or p.salary_max:
         sal_source = "posted"

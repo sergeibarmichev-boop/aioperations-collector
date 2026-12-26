@@ -38,6 +38,10 @@ CORRECTIONS = {
                   "case (two operations postings on Dec 20 and 22 were copies). A posting that does not state its work "
                   "arrangement had been recorded as on-site; it is now 'not stated'. Pay on postings that list several "
                   "places is now the range for the job's own place.",
+    "2026-12-26": "Eight postings labelled US by their employer's feed are for work in another country and left the US counts: one "
+                  "engineering-track posting in Canada (Dec 24 and 25 counted again), and in the nearby titles two in Canada "
+                  "(one is the same posting) and six under Washington, D.C. whose text places the job in Germany, Japan or "
+                  "South Korea (every recorded day counted again). The AI operations numbers did not change.",
 }
 
 # Open at the end of day %(d)s. Same rule as the site feed's "closed_at is null", applied to a past day.
