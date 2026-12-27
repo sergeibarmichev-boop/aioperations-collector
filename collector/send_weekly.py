@@ -179,7 +179,11 @@ def send(conn, brevo: Brevo, day: date) -> None:
 
 
 def stats(conn, brevo: Brevo) -> None:
-    print("unsubscribed:", sync_unsubscribes(conn, brevo, brevo.list_id()))
+    """Also copies new signups, so the numbers below and the list at Brevo agree every time this runs."""
+    list_id = brevo.list_id()
+    print("unsubscribed:", sync_unsubscribes(conn, brevo, list_id))
+    print("new subscribers copied:", sync_subscribers(conn, brevo, list_id))
+    print("subscribers by status:", dict(conn.execute("select status, count(*) from subscribers group by 1 order by 1").fetchall()))
     for day, campaign_id in conn.execute("select issue_date, campaign_id from email_issues where status = 'sent' "
                                          "and sent_at > now() - interval '35 days'").fetchall():
         got = brevo.call("GET", f"/emailCampaigns/{campaign_id}", params={"statistics": "globalStats"})
