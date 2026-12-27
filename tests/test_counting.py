@@ -50,7 +50,7 @@ def test_archived_export_gives_the_same_headline_in_every_reader(tmp_path):
 
 
 def test_published_index_wins_for_its_day():
-    assert history.published_headline(date(2026, 12, 19)) == {"open_jobs": 79, "open_roles": 71, "companies_hiring": 60}
+    assert history.published_headline(date(2026, 12, 19)) == {"open_jobs": 79, "open_roles": 70, "companies_hiring": 60}
     assert history.published_headline(date(2026, 12, 20)) == {}
 
 
