@@ -105,6 +105,8 @@ def nearby(conn, apply: bool) -> None:
         fixed += 1
         if "us_eligible" in fix:
             print(f"nearby {j['id']} {j['name']} | {j['title'][:60]} | {j['location_raw']} | outside the US: {fix['country']}")
+        else:
+            print(f"nearby {j['id']} {j['name']} | {j['title'][:60]} | " + ", ".join(f"{k}: {j[k]} -> {v}" for k, v in fix.items()))
         if apply:
             sets = ", ".join(f"{k} = %({k})s" for k in fix)
             conn.execute(f"update nearby_jobs set {sets} where id = %(id)s", {**fix, "id": j["id"]})
