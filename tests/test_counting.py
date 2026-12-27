@@ -88,3 +88,9 @@ def test_older_code_never_overwrites_newer_rules():
 
 def test_workday_slug_shows_the_tenant_only():
     assert counting.display_name(None, "verizon|wd12|verizon-careers") == "Verizon"
+
+
+def test_company_names_the_boards_spell_wrong():
+    assert counting.display_name("Abbvie", "abbvie") == "AbbVie"
+    assert counting.display_name(None, "formenergy") == "Form Energy"
+    assert counting.display_name("Acme", "acme2") == "Acme"

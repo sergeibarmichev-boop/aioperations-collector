@@ -36,6 +36,13 @@ def test_location():
     assert rules.parse_location("New York, New York")["state"] == "NY"
 
 
+def test_pay_law_states():
+    for place in ("Richmond, VA", "Portland, ME", "Hartford, CT"):        # laws in force since July and October 2026
+        assert rules.parse_location(place)["pay_transparency_state"] is True, place
+    for place in ("Austin, TX", "Wilmington, DE", "Las Vegas, NV"):
+        assert rules.parse_location(place)["pay_transparency_state"] is False, place
+
+
 def test_salary():
     s = rules.parse_salary("The base pay range is $120,000 - $160,000 USD per year.")
     assert s["salary_min"] == 120000 and s["salary_max"] == 160000 and s["salary_period"] == "year"

@@ -42,6 +42,8 @@ CORRECTIONS = {
                   "engineering-track posting in Canada (Dec 24 and 25 counted again), and in the nearby titles two in Canada "
                   "(one is the same posting) and six under Washington, D.C. whose text places the job in Germany, Japan or "
                   "South Korea (every recorded day counted again). The AI operations numbers did not change.",
+    "2026-12-27": "Virginia, Maine and Connecticut were missing from the states whose law requires pay in the posting. No job, role "
+                  "or pay number changed. Hiring Index #0 had no job in those three states.",
 }
 
 # Open at the end of day %(d)s. Same rule as the site feed's "closed_at is null", applied to a past day.
@@ -50,8 +52,17 @@ OPEN_ON_DAY_SQL = "j.first_seen::date <= %(d)s and (j.closed_at is null or j.clo
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-")
 
 
+# Names the job boards give in a form the company does not use itself.
+NAME_FIX = {"abbvie": "AbbVie", "formenergy": "Form Energy", "raft company website": "Raft"}
+
+
 def display_name(name: str | None, slug: str | None) -> str:
     """Company name for the site. Falls back to a tidied ATS slug when no real name is known yet."""
+    shown = _display_name(name, slug)
+    return NAME_FIX.get(shown.lower(), shown)
+
+
+def _display_name(name: str | None, slug: str | None) -> str:
     name = (name or "").strip()
     if name and name != slug:
         return re.sub(r"\s*\((ashby|lever|greenhouse)\)$", "", name, flags=re.I)

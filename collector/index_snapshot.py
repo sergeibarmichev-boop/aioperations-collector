@@ -20,6 +20,7 @@ import os
 import re
 
 from . import counting
+from .rules import PAY_TRANSPARENCY
 from .scope import ENGINEERING_FAMILIES, ENTERPRISE_ATS
 
 ROLE_LABELS = {
@@ -41,7 +42,6 @@ TITLE_WORDS = [
     ('Deployment / forward deployed', r'deploy'),
     ('Enablement', r'enablement'),
 ]
-PAY_TRANSPARENCY = {'CA', 'CO', 'NY', 'WA', 'IL', 'MD', 'MN', 'HI', 'DC', 'NJ', 'VT', 'MA'}
 
 
 mid = counting.annual_mid
