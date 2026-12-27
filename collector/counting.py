@@ -42,8 +42,9 @@ CORRECTIONS = {
                   "engineering-track posting in Canada (Dec 24 and 25 counted again), and in the nearby titles two in Canada "
                   "(one is the same posting) and six under Washington, D.C. whose text places the job in Germany, Japan or "
                   "South Korea (every recorded day counted again). The AI operations numbers did not change.",
-    "2026-12-27": "Virginia, Maine and Connecticut were missing from the states whose law requires pay in the posting. No job, role "
-                  "or pay number changed. Hiring Index #0 had no job in those three states.",
+    "2026-12-27": "Virginia, Maine and Connecticut were missing from the states whose law requires pay in the posting. That changed no job, "
+                  "role or pay number. Hiring Index #0 had no job in those three states. One role posted in two cities (Fictiv, "
+                  "AI Ops Engineer) had been counted as two on every recorded day; open roles are one lower.",
 }
 
 # Open at the end of day %(d)s. Same rule as the site feed's "closed_at is null", applied to a past day.
