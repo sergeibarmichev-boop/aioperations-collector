@@ -25,7 +25,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from . import counting, db, scope, vocabulary
+from . import counting, db, rules, scope, vocabulary
 from .counting import display_name
 
 SCOPE = scope.OPERATIONS_SQL   # operations track only (the headline numbers)
@@ -65,7 +65,7 @@ def day_rows(cur, d: date) -> list[tuple[str, str, float | None, int | None]]:
         rows += [(metric, k, v, n) for k, v in c.items()]
     tools: dict[str, int] = defaultdict(int)
     for j in jobs:
-        for t in j["tools"] or []:
+        for t in rules.tool_names(j["tools"]):
             tools[t] += 1
     rows += [("tool", k, v, n) for k, v in tools.items()]
     rows += vocabulary.day_rows(jobs)   # vocabulary index + agent platforms (work order Dec 20, C11/C12)

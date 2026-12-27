@@ -288,7 +288,7 @@ def freeze_day(conn, d: date) -> int:
                  (g, "location_unknown", "", sum(1 for j in mine if j["us_eligible"] is None), len(mine)),
                  (g, "remote_jobs", "", sum(1 for j in us if j["remote"] == "remote"), n),
                  (g, "median_pay", "", round(statistics.median(mids)) if mids else None, len(mids))]
-        for metric, vals in (("ats", [j["ats_type"] for j in us]), ("tool", [t for j in us for t in j["tools"] or []])):
+        for metric, vals in (("ats", [j["ats_type"] for j in us]), ("tool", [t for j in us for t in rules.tool_names(j["tools"])])):
             rows += [(g, metric, v, vals.count(v), n) for v in sorted(set(vals))]
         for metric, cond in (("new_jobs", f"first_seen::date = %(d)s and {KNOWN_BOARD}"), ("closed_jobs", "closed_at::date = %(d)s")):
             cur.execute(f"select count(*) as n from nearby_jobs j where group_key = %(g)s and fit = 'role' and us_eligible "

@@ -303,5 +303,25 @@ TOOLS = {
 _TOOLS = {k: re.compile(v, re.I) for k, v in TOOLS.items()}
 
 
+# One tool, one name: short and long forms or spellings of the same product, as the classifier writes them
+# (lower case -> the name we count). Only exact synonyms: a product that was renamed or a different edition
+# ("ChatGPT Enterprise") stays apart. Jobs keep the names they were stored with; this is applied when they are read.
+TOOL_NAMES = {
+    "model context protocol": "MCP", "adk": "Google ADK", "google agent development kit": "Google ADK",
+    "amazon bedrock": "AWS Bedrock", "bedrock": "AWS Bedrock", "bedrock agentcore": "AWS Bedrock AgentCore",
+    "amazon bedrock agentcore": "AWS Bedrock AgentCore", "anthropic claude": "Claude", "google gemini": "Gemini",
+    "gcp": "Google Cloud", "google cloud platform": "Google Cloud", "microsoft azure": "Azure", "cdk": "AWS CDK",
+    "step functions": "AWS Step Functions", "teams": "Microsoft Teams", "power platform": "Microsoft Power Platform",
+    "powerbi": "Power BI", "microsoft power bi": "Power BI", "postgres": "PostgreSQL", "custom gpts": "Custom GPTs",
+    "copilot studio": "Microsoft Copilot Studio", "agentforce": "Salesforce Agentforce",
+    "microsoft power automate": "Power Automate", "amazon web services": "AWS",
+}
+
+
+def tool_names(tools) -> list[str]:
+    """A job's tools under the names we count, each once."""
+    return sorted({TOOL_NAMES.get(t.strip().lower(), t.strip()) for t in tools or [] if t and t.strip()})
+
+
 def find_tools(text: str) -> list[str]:
     return sorted(k for k, rx in _TOOLS.items() if rx.search(text or ""))

@@ -22,7 +22,7 @@ import psycopg
 import requests
 from psycopg.rows import dict_row
 
-from . import counting, db, scope
+from . import counting, db, rules, scope
 from .counting import display_name
 
 # Both tracks (operations + engineering); the site separates them with the `tr` field.
@@ -100,7 +100,7 @@ def site_row(r: dict) -> dict:
         "loc": None if (r["city"] or r["state"]) else r["location_raw"], "city": r["city"], "st": r["state"],
         "smin": _plain(r["salary_min"]), "smax": _plain(r["salary_max"]), "sp": r["salary_period"],
         "cur": r["salary_currency"] if (r["salary_currency"] or "USD") != "USD" else None,   # left out of pay numbers
-        "ss": r["salary_source"], "tools": r["tools"] or [], "url": r["source_url"],
+        "ss": r["salary_source"], "tools": rules.tool_names(r["tools"]), "url": r["source_url"],
         "posted": (_plain(r["posted_at"]) or "")[:10], "first": _plain(r["first_seen"])[:10],
         "pt": r["pay_transparency_state"], "ex": excerpt(r["description_raw"]),
         "tr": scope.track(r["role_family"]),                     # ops | eng
