@@ -19,7 +19,7 @@ import json
 import os
 import re
 
-from . import counting
+from . import counting, rules
 from .rules import PAY_TRANSPARENCY
 from .scope import ENGINEERING_FAMILIES, ENTERPRISE_ATS
 
@@ -80,7 +80,7 @@ def build(src, issue, month, restated=None):
             out.append({'key': k, 'label': (labels or {}).get(k, k), 'jobs': counts[k], 'share': share(counts[k]), 'pay': pay(ms)})
         return out
 
-    tools = collections.Counter(t for j in jobs for t in set(j.get('tools') or []))
+    tools = collections.Counter(t for j in jobs for t in rules.tool_names(j.get('tools')))
     states = collections.Counter(j['state'] for j in jobs if j.get('state'))
     companies = collections.Counter(counting.employer(j) for j in jobs)
     bands = [{'label': lab, 'jobs': sum(1 for m in mids if lo <= m < hi)} for lo, hi, lab in BANDS]

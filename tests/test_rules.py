@@ -89,3 +89,14 @@ def test_us_label_on_a_job_abroad():
     for text in ("This role is based in our NYC, SF, or London office", "This role is located in Canada or the United States",
                  "Open to candidates located in the United States or Brazil", "We are based in India"):
         assert abroad("New York, NY", text) is None, text
+
+
+def test_one_tool_one_name():
+    assert rules.tool_names(["MCP", "Model Context Protocol", "Amazon Bedrock", "AWS Bedrock", "custom GPTs", "Custom GPTs", " "]) == \
+        ["AWS Bedrock", "Custom GPTs", "MCP"]
+    assert rules.tool_names(None) == []
+    # other products and editions keep their own names
+    for t in ["ChatGPT Enterprise", "Azure OpenAI", "Claude Code", "SharePoint Online", "React"]:
+        assert rules.tool_names([t]) == [t]
+    # the names we count are final, and the ones found by our own rules are among them
+    assert all(rules.tool_names([v]) == [v] for v in [*rules.TOOL_NAMES.values(), *rules.TOOLS])

@@ -44,7 +44,9 @@ CORRECTIONS = {
                   "South Korea (every recorded day counted again). The AI operations numbers did not change.",
     "2026-12-27": "Virginia, Maine and Connecticut were missing from the states whose law requires pay in the posting. That changed no job, "
                   "role or pay number. Hiring Index #0 had no job in those three states. One role posted in two cities (Fictiv, "
-                  "AI Ops Engineer) had been counted as two on every recorded day; open roles are one lower.",
+                  "AI Ops Engineer) had been counted as two on every recorded day; open roles are one lower. "
+                  "From this day a tool written two ways (MCP and Model Context Protocol, AWS Bedrock and Amazon Bedrock) is counted "
+                  "under one name; earlier days keep the tool names they were counted with.",
 }
 
 # Open at the end of day %(d)s. Same rule as the site feed's "closed_at is null", applied to a past day.
@@ -54,7 +56,7 @@ UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-")
 
 
 # Names the job boards give in a form the company does not use itself.
-NAME_FIX = {"abbvie": "AbbVie", "formenergy": "Form Energy", "raft company website": "Raft"}
+NAME_FIX = {"abbvie": "AbbVie", "formenergy": "Form Energy", "raft company website": "Raft", "n8n": "n8n"}
 
 
 def display_name(name: str | None, slug: str | None) -> str:
