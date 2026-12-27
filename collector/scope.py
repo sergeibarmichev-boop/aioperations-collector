@@ -49,10 +49,12 @@ _SPACE = re.compile(r"[^a-z0-9]+")
 def role_key(company: str, title_normalized: str | None, title: str | None = None) -> str:
     """One open *role* = one (employer, normalized title). Multi-location copies of one requisition
     (Chime x3, SpaceX x4, Writer x3 on Dec 19, 2026) share a key; the site counts roles for the headline
-    and shows the number of locations on the row. Same rule in the theme (aio_role_key)."""
+    and shows the number of locations on the row. "Ops" and "operations" are one word here: the stored title
+    of one Fictiv role was shortened in one city and written out in the other. Same rule in the theme (aio_role_key)."""
     t = (title_normalized or title or "").lower()
     t = _PARENS.sub(" ", t)
-    return (company or "").lower().strip() + "|" + _SPACE.sub(" ", t).strip()
+    t = re.sub(r"\bops\b", "operations", _SPACE.sub(" ", t).strip())
+    return (company or "").lower().strip() + "|" + t
 
 
 def track(role_family: str | None) -> str:

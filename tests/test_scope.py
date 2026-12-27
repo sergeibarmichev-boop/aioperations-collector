@@ -18,6 +18,12 @@ def test_reviewed_keep_passes_the_bar():
     assert "scope_reviews" in scope.DATASET_SQL and "keep" in scope.DATASET_SQL
 
 
+def test_role_key_reads_ops_and_operations_as_one_word():
+    a = scope.role_key("Fictiv", "AI Ops Engineer", None)
+    assert a == scope.role_key("Fictiv", "AI Operations Engineer", None) == "fictiv|ai operations engineer"
+    assert scope.role_key("Acme", "DevOps Engineer", None) == "acme|devops engineer"
+
+
 def test_role_key_merges_multi_location_copies():
     a = scope.role_key("Writer", None, "Senior AI adoption lead (West)")
     b = scope.role_key("Writer", None, "Senior AI adoption lead (East)")

@@ -68,9 +68,11 @@ CITY_TO_STATE = {
     "philadelphia": "PA", "pittsburgh": "PA", "salt lake city": "UT", "phoenix": "AZ", "portland": "OR",
     "nashville": "TN", "raleigh": "NC", "charlotte": "NC", "minneapolis": "MN", "detroit": "MI",
 }
-# States (and DC) whose law requires a pay range in the job posting itself, as in force in December 2026. Checked Dec 22,
-# 2026 against two published lists (Jackson Lewis, Paycor). Not here: CT, NV, RI (on request only), DE (from Sep 2027).
-PAY_TRANSPARENCY = {"CA", "CO", "DC", "HI", "IL", "MA", "MD", "MN", "NJ", "NY", "VT", "WA"}
+# States (and DC) whose law requires a pay range in the job posting itself, as in force in December 2026. The Dec 22 list came
+# from two overviews written before the 2026 laws and missed three states. Added Dec 27, 2026 from law-firm notes on the laws
+# themselves (Ogletree, Jackson Lewis): VA (Jul 1, 2026), ME (Jul 29, 2026), CT (Oct 1, 2026). Not here: NV, RI (not in the
+# posting), DE (from Sep 2027). The same list is in the theme: AIO_PAY_LAW_STATES in inc/jobs.php.
+PAY_TRANSPARENCY = {"CA", "CO", "CT", "DC", "HI", "IL", "MA", "MD", "ME", "MN", "NJ", "NY", "VA", "VT", "WA"}
 NON_US = re.compile(r"\b(canada|toronto|vancouver|montreal|uk|united kingdom|london|ireland|dublin|germany|berlin|"
                     r"france|paris|india|bangalore|bengaluru|hyderabad|singapore|australia|sydney|japan|tokyo|"
                     r"netherlands|amsterdam|utrecht|rotterdam|spain|madrid|barcelona|portugal|lisbon|italy|milan|sweden|stockholm|switzerland|zurich|denmark|copenhagen|belgium|brussels|poland|brazil|mexico|israel|tel aviv|emea|apac|latam|europe)\b", re.I)

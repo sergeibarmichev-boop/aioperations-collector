@@ -6,7 +6,7 @@
  "exported_at": "2026-12-19T15:42:28Z",
  "headline": {
   "open_jobs": 79,
-  "open_roles": 71,
+  "open_roles": 70,
   "companies_hiring": 60,
   "companies_tracked": 3483,
   "median_pay": 167250,
@@ -467,7 +467,7 @@
   "other_with_salary": 17
  },
  "enterprise_ats_share": null,
- "restated": "Index #0 re-stated Dec 20 after the scope review (operations track only; engineering shown separately): 71 open roles in 79 postings, was 123 postings. Corrected Dec 22, after every listed job was checked against its posting: postings that do not say where the work is done had been counted as on-site and are now \"Not stated\" (remote is 28%, was 23%), and one posted pay range was added (median $167K; it was $166.5K). The number of roles, postings and companies did not change.",
+ "restated": "Index #0 re-stated Dec 20 after the scope review (operations track only; engineering shown separately): 71 open roles in 79 postings, was 123 postings. Corrected Dec 22, after every listed job was checked against its posting: postings that do not say where the work is done had been counted as on-site and are now \"Not stated\" (remote is 28%, was 23%), and one posted pay range was added (median $167K; it was $166.5K). The number of roles, postings and companies did not change. Corrected Dec 27: one role posted in two cities had been counted as two, so the index has 70 open roles, not 71.",
  "excluded_from_pay": {
   "hourly": 1,
   "non_usd": 0
