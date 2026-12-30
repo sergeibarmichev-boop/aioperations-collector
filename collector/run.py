@@ -481,7 +481,7 @@ def main():
     ap.add_argument("--no-classify", action="store_true")
     ap.add_argument("--all-boards", action="store_true", help="also read quiet boards that are not due tonight")
     ap.add_argument("--once-per-day", action="store_true", help="exit if a run already finished today (UTC)")
-    ap.add_argument("--max-minutes", type=float, default=float(os.environ.get("NIGHTLY_MAX_MINUTES") or 30),
+    ap.add_argument("--max-minutes", type=float, default=float(os.environ.get("NIGHTLY_MAX_MINUTES") or 95),
                     help="stop reading boards after this many minutes (0 = no limit); the rest go first next night")
     args = ap.parse_args()
     sys.exit(run(args))

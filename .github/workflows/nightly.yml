@@ -28,7 +28,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 120  # target is under 30 (Dec 20 work order); lower to 60 once quiet Workday boards go weekly (from Dec 27)
+    timeout-minutes: 150  # public repo: Actions minutes are free, so the collector reads for up to 95 minutes (run.py --max-minutes)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
